@@ -5609,7 +5609,20 @@ func (m model) viewContent(td Todo) string {
 		var b strings.Builder
 		b.WriteString(body)
 		b.WriteString("\n\n")
-		b.WriteString(descStyle.Render(fmt.Sprintf("📎 %d attached:", len(refs))))
+		// The clip takes the attachment cyan and the words stay a dimmed
+		// label, the same split as the editor's attachment line. That keeps
+		// one rule on every screen: a cyan clip means "this prompt carries
+		// images". The heading is drawn only when something is attached, so
+		// the clip here is always lit. It never needs the editor's grey state.
+		//
+		// attachGlyph, not the 📎 emoji: cats draws emoji as color bitmaps,
+		// so a 📎 stays grey whatever color it is given (see attachGlyph).
+		//
+		// Two styled spans ahead of the Width() wrap below is safe for the
+		// reason given in the doc comment: lipgloss v2 closes and reopens a
+		// style at each break it makes.
+		b.WriteString(attachStyle.Render(attachGlyph))
+		b.WriteString(descStyle.Render(fmt.Sprintf(" %d attached:", len(refs))))
 		for _, ref := range refs {
 			b.WriteString("\n  ")
 			b.WriteString(ref.rel)

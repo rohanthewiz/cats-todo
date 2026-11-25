@@ -250,10 +250,11 @@ func TestCodeIsDrawnInTheView(t *testing.T) {
 }
 
 // TestViewMarksWhatItAppends (N-037): the view's own lines after the prompt
-// are styled — dim labels, the missing-file note in the error hue — now that
-// the wrap is known to carry a style across its breaks. In a narrow pane the
-// note wraps, and every line holding part of it must still be drawn as an
-// error, or the one warning that a file will not be sent fades to prose.
+// are styled — dim labels, the clip in the attachment cyan, the missing-file
+// note in the error hue — now that the wrap is known to carry a style across
+// its breaks. In a narrow pane the note wraps, and every line holding part of
+// it must still be drawn as an error, or the one warning that a file will not
+// be sent fades to prose.
 func TestViewMarksWhatItAppends(t *testing.T) {
 	m, _, _ := newModelInTemp(t)
 	m.width, m.height = 30, 40
@@ -265,11 +266,25 @@ func TestViewMarksWhatItAppends(t *testing.T) {
 		Images:  []string{"images/t1/gone.png"},
 	}
 	out := m.viewContent(td)
-	dim, bad := ansiOf(descStyle), ansiOf(errStyle)
-	for _, want := range []string{dim + "⚙ session:", dim + "📎 1 attached:"} {
+	dim, bad, cyan := ansiOf(descStyle), ansiOf(errStyle), ansiOf(attachStyle)
+	// Guard the probe: a colorless profile would render every style as "",
+	// and the cyan check below would then pass on any glyph in any ink.
+	if cyan == "" || cyan == dim {
+		t.Fatalf("attachStyle has no ink of its own here (%q vs dim %q), so the clip check cannot tell", cyan, dim)
+	}
+	for _, want := range []string{dim + "⚙ session:", dim + " 1 attached:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q is not a dimmed label in the view:\n%q", want, out)
 		}
+	}
+	// The heading's clip is the tintable Nerd Font glyph in the attachment
+	// cyan. The 📎 emoji it replaced stays grey in cats whatever it is
+	// asked to be, so its return is a regression even when correctly styled.
+	if !strings.Contains(out, cyan+attachGlyph) {
+		t.Errorf("the attachment heading's clip is not in the attachment cyan:\n%q", out)
+	}
+	if strings.Contains(out, "📎") {
+		t.Errorf("the view still draws the 📎 emoji, which cats cannot tint:\n%q", out)
 	}
 	noted := 0
 	for _, ln := range strings.Split(out, "\n") {

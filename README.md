@@ -2472,8 +2472,8 @@ the list rather than by reading each row. The editor's attachment line uses the
 same clip: grey beside `no images`, cyan once something is attached. The clip is
 the Nerd Font paperclip (U+F0C6) and not the 📎 emoji, because cats draws emoji
 as color bitmaps that ignore text color; cats bundles the symbol font, so it
-always renders there. `ctrl+v` lists the files, under a
-dimmed `📎 n attached:` so the list is not read as part of the prompt; a file
+always renders there. `ctrl+v` lists the files under the same cyan clip and a
+dimmed `n attached:`, so the list is not read as part of the prompt; a file
 deleted since shows `(missing — will not be sent)` in red. Done and
 frozen rows keep the count but not the color: those rows recede as a whole, and
 the cyan is there to point at prompts still waiting on a picture.
