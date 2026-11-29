@@ -20,6 +20,11 @@ require (
 	// internal/integration are still hand-copied — those live under cats'
 	// internal/ and cannot be imported.)
 	github.com/rohanthewiz/cats v0.5.1-0.20261106003740-8a9937c4e8e6
+	// spell is the dictionary under internal/spell's prose checker — word
+	// list, lookup, suggestions, user files — shared with ced since both had
+	// a copy. stdlib-only, so it adds no transitive dependencies. Bump with
+	// `go get github.com/rohanthewiz/spell@vX.Y.Z && go mod tidy`.
+	github.com/rohanthewiz/spell v0.1.0
 	github.com/sahilm/fuzzy v0.1.3
 	golang.org/x/sys v0.46.0
 )

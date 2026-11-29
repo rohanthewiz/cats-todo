@@ -75,9 +75,9 @@ type spellChoice struct {
 }
 
 // spellSuggestions is how many corrections the panel offers. It is the
-// package's own cap (spell.suggestMax): past the first handful the candidates
-// are all at the far edge of the distance, and a list that has to be read
-// rather than glanced at is not a suggestion any more.
+// dictionary's own cap (SuggestMax in github.com/rohanthewiz/spell): past the
+// first handful the candidates are all at the far edge of the distance, and a
+// list that has to be read rather than glanced at is not a suggestion any more.
 const spellSuggestions = 8
 
 // beginSpell is ctrl+l: open the panel on whatever the caret is nearest. The

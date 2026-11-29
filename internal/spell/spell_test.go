@@ -131,8 +131,10 @@ func TestLoadUserFiles(t *testing.T) {
 		t.Errorf("Check with user words: got %+v", got)
 	}
 
-	// An unreadable file (a directory) is an error, unlike a missing one.
-	if _, err := Load(dir); err == nil {
-		t.Error("Load(directory) = nil error, want one")
+	// An unreadable file (a directory) is an error, unlike a missing one — and
+	// this package REFUSES on it (the shared loader would hand back a
+	// dictionary missing the user's words; see Load).
+	if d, err := Load(dir); err == nil || d != nil {
+		t.Errorf("Load(directory) = %v, %v; want no dictionary and an error", d, err)
 	}
 }

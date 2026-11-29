@@ -1,42 +1,38 @@
-// Package spell is the prompt editor's spell checker: a word list and a
-// tokenizer that knows what a prompt to a coding agent looks like.
+// Package spell is the prompt editor's spell checker: a tokenizer that knows
+// what a prompt to a coding agent looks like, asked of a shared English
+// dictionary.
 //
-// It is deliberately a *checker* and not a speller. There are no suggestions,
-// no affix rules and no language model — just "is this word in the list", asked
-// of every run of letters the tokenizer decides is prose. All of the judgement
-// is in that decision (see Check): a prompt is full of paths, identifiers,
-// flags and code, and a checker that painted those red would be noise nobody
-// left switched on. So the tokenizer skips anything that looks like it was
-// meant for a machine rather than a reader, and only what is left is looked up.
+// It is deliberately a *checker* and not a speller. There are no affix rules
+// and no language model — just "is this word in the list", asked of every run
+// of letters the tokenizer decides is prose. All of the judgement is in that
+// decision (see Check): a prompt is full of paths, identifiers, flags and
+// code, and a checker that painted those red would be noise nobody left
+// switched on. So the tokenizer skips anything that looks like it was meant
+// for a machine rather than a reader, and only what is left is looked up.
 //
-// The word list is SCOWL's en_US (size 60) expanded from its hunspell affix
-// rules into a flat list — about 90k forms, 250 KB gzipped, embedded in the
-// binary — plus extra.txt, the everyday vocabulary of software work that a
-// general-purpose English list leaves out. Both are embedded so the checker
-// works the same on every machine; a system dictionary would have made the
-// feature Unix-only and, on macOS, considerably noisier (its web2 list is
-// headwords only — no plurals, no "running").
+// The dictionary itself — SCOWL's en_US expanded from its hunspell affix rules
+// into a flat list of about 90k forms, plus extra.txt's everyday vocabulary of
+// software work, the case-lenient lookup, Suggest's ranking and the user
+// dictionary's reader and writer — lives in github.com/rohanthewiz/spell
+// (imported here as wordlist), shared with ced, whose struct-tag check had
+// grown a second copy of all of it. What stays here is what is about PROSE:
+//
+//	github.com/rohanthewiz/spell        cats-todo/internal/spell (this package)
+//	  Dictionary  Known  Suggest    ◄─    Dictionary{*wordlist.Dictionary}
+//	  Add  AppendWord(header)             Load (refuses on an unreadable file)
+//	  en_US.txt.gz  extra.txt             Check  Span  AppendWord(our header)
+//
+// Both lists are embedded so the checker works the same on every machine; a
+// system dictionary would have made the feature Unix-only and, on macOS,
+// considerably noisier (its web2 list is headwords only — no plurals, no
+// "running").
 package spell
 
 import (
-	"bufio"
-	"bytes"
-	"compress/gzip"
-	_ "embed"
-	"errors"
-	"io"
-	"io/fs"
-	"os"
-	"strings"
 	"unicode"
-	"unicode/utf8"
+
+	wordlist "github.com/rohanthewiz/spell"
 )
-
-//go:embed en_US.txt.gz
-var enUS []byte
-
-//go:embed extra.txt
-var extra []byte
 
 // Span is one run of the checked text the dictionary did not know, as rune
 // offsets [Start, End) into that text. Rune offsets rather than bytes because
@@ -47,10 +43,13 @@ type Span struct {
 	Start, End int
 }
 
-// Dictionary is a set of known words. It is safe for concurrent reads once
-// built; it is not meant to be modified after Load returns.
+// Dictionary is the shared dictionary with the prose tokenizer (Check) on top.
+// Embedding keeps every shared method — Known, Suggest, Add, Len — on the type
+// the editor already holds, so the move to the shared module cost the call
+// sites nothing. It is safe for concurrent reads once built; Add is the one
+// mutator (see wordlist.Dictionary.Add).
 type Dictionary struct {
-	words map[string]struct{}
+	*wordlist.Dictionary
 }
 
 // Load builds the dictionary from the embedded lists plus each of userFiles
@@ -59,108 +58,17 @@ type Dictionary struct {
 //
 // A missing user file is not an error: it is the normal state of a fresh
 // install, and the check is what tells the caller it needs to be created, not
-// the loader. Any other failure to read one is returned, since a dictionary
-// silently missing the words someone added is a checker that flags what they
-// told it not to.
+// the loader. Any other failure to read one is returned, and NO dictionary
+// with it, since a dictionary silently missing the words someone added is a
+// checker that flags what they told it not to. (The shared loader hands back
+// both — ced keeps the dictionary and holds the error — so refusing is this
+// package's policy, made here.)
 func Load(userFiles ...string) (*Dictionary, error) {
-	d := &Dictionary{words: make(map[string]struct{}, 100_000)}
-
-	zr, err := gzip.NewReader(bytes.NewReader(enUS))
+	d, err := wordlist.Load(userFiles...)
 	if err != nil {
 		return nil, err
 	}
-	if err := d.addFrom(zr); err != nil {
-		return nil, err
-	}
-	if err := d.addFrom(bytes.NewReader(extra)); err != nil {
-		return nil, err
-	}
-	for _, path := range userFiles {
-		if path == "" {
-			continue
-		}
-		f, err := os.Open(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		err = d.addFrom(f)
-		f.Close()
-		if err != nil {
-			return nil, err
-		}
-	}
-	return d, nil
-}
-
-// addFrom reads one word per line into the set. Comments and surrounding
-// space are dropped; a "word" that has spaces inside is kept whole and will
-// simply never match, which is harmless.
-func (d *Dictionary) addFrom(r io.Reader) error {
-	sc := bufio.NewScanner(r)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		d.words[line] = struct{}{}
-	}
-	return sc.Err()
-}
-
-// Len is how many words the dictionary holds.
-func (d *Dictionary) Len() int { return len(d.words) }
-
-// Known reports whether word is in the dictionary, allowing for the ways a
-// correctly spelled word differs from its listed form:
-//
-//   - a sentence-initial capital ("The" for "the"),
-//   - a proper noun written lowercase ("english", "monday", "python") — the
-//     list has these capitalized, and flagging the case would be flagging
-//     style, which is not this checker's business,
-//   - a possessive ("editor's"), which the list does not carry — the "'s"
-//     forms were dropped when it was built, since they double its size and
-//     say nothing a suffix strip does not,
-//   - a typographic apostrophe ("don’t" for "don't").
-func (d *Dictionary) Known(word string) bool {
-	if word == "" {
-		return false
-	}
-	word = strings.ReplaceAll(word, "’", "'")
-	if d.has(word) {
-		return true
-	}
-	if base, ok := strings.CutSuffix(word, "'s"); ok && d.has(base) {
-		return true
-	}
-	return false
-}
-
-// has is the case-lenient lookup Known describes: as written, then lowercased,
-// then with just the first letter capitalized.
-func (d *Dictionary) has(w string) bool {
-	if _, ok := d.words[w]; ok {
-		return true
-	}
-	lower := strings.ToLower(w)
-	if lower != w {
-		if _, ok := d.words[lower]; ok {
-			return true
-		}
-	}
-	// Title-case is built from the lowercase form so "aARON" does not sneak
-	// through — though a word with an internal capital never reaches here
-	// (Check skips it as an identifier), so this is belt and braces.
-	first, size := utf8.DecodeRuneInString(lower)
-	title := string(unicode.ToUpper(first)) + lower[size:]
-	if title != w {
-		if _, ok := d.words[title]; ok {
-			return true
-		}
-	}
-	return false
+	return &Dictionary{d}, nil
 }
 
 // Check returns the spans of text that look like prose words and are not in
