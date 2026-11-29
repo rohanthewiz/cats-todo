@@ -51,7 +51,7 @@ Seeded 2026-09-24 by `/next-list seed` from the 15 session docs
 - Item grammar: `- **N-###** · raised \`<stem>\` · value <v>` at column 0, then
   the text indented two spaces on the lines below.
 
-**Next ID:** N-099
+**Next ID:** N-100
 
 ## Open
 
@@ -243,6 +243,19 @@ and `raised`.
   mark should be cyan, and a done or frozen row's grey. Also confirm the
   glyph fits in one cell, without clipping into the count that follows it.
   Only unit tests have seen it.
+
+- **N-099** · raised `2026-1128-2104-drop-runs-on-model-effort` · value medium
+  Live-check the "runs <model> · <effort> (source)" segment (`runson.go`)
+  in cats. On the drop picker: a new Claude Code row names the model from
+  `~/.claude/settings.json` (`opus (user settings)`), a prompt with ⚙
+  Session model/effort reads `(this drop)`, a running claude pane shows
+  its live values with the context fill after them, and a cleared pane
+  reads `model and effort not reported for this session`. Also check that
+  a narrow pane cuts the directory tail, not the segment. On the batch
+  Drop now dialog: a same-session loop's later prompts read `set by prompt
+  1`. Also confirm the new tab's claude really runs on what the row
+  promised, since the env vars are read from the manager's process while
+  cats launches the tab. Only unit tests have seen it.
 
 ## Roadmap
 
