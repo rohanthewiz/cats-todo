@@ -16,9 +16,10 @@
 //	│ one is typed into that same session, only after the one…     │
 //	│                                                              │
 //	│  1. Fix flaky drop test                                      │
-//	│     starts claude --model sonnet · then: run /code-review    │
+//	│     runs sonnet (this drop) · default effort · starts claude │
+//	│     --model sonnet · then: run /code-review                  │
 //	│  2. Rename fuzzyList headings                                │
-//	│     first submits /clear · model not applied, the running …  │
+//	│     runs sonnet (set by prompt 1) · default effort · first … │
 //	│  …                                                           │
 //	│                                                              │
 //	│  ▶ Drop now   ✕ Back                                         │
@@ -256,6 +257,12 @@ func (m model) batchFlowSummary() (string, []flowLine) {
 	// --- The prompts, in delivery order.
 	out = append(out, flowLine{})
 	width := len(fmt.Sprint(n))
+	// What each step runs on is chained: a same-session loop's later prompts
+	// start from what the one before left the session on (runsOn.carried).
+	// live is the target pane's agent_model, read once here — the same
+	// snapshot the picker row showed — and "" for a new-session target.
+	live := m.flowLiveAgentModel(t)
+	var prev runsOn
 	for i, c := range bc.picked {
 		lead := fmt.Sprintf(" %*d. ", width, i+1)
 		text := c.title
@@ -268,12 +275,14 @@ func (m model) batchFlowSummary() (string, []flowLine) {
 			// is described once, below the list.
 			continue
 		}
-		if d := m.flowStep(i, c, t, loop, fresh); d != "" {
+		var d string
+		d, prev = m.flowStep(i, c, t, loop, fresh, prev, live)
+		if d != "" {
 			out = append(out, flowLine{lead: strings.Repeat(" ", len(lead)), text: d, detail: true})
 		}
 	}
 	if bc.deliver == deliverCombined {
-		if d := m.flowCombinedStep(); d != "" {
+		if d := m.flowCombinedStep(live); d != "" {
 			para("The one message " + d + ".")
 		}
 		if n := m.flowOwnOptionsIgnored(); n > 0 {
@@ -394,8 +403,16 @@ func (m model) flowOpening() string {
 //	same-session loop, later   the loop's pane: setup commands; finish lifted
 //	existing-pane target       setup commands (/clear, /model, /effort)
 //
-// "" when the prompt goes as it is.
-func (m model) flowStep(i int, c batchCand, t dropTarget, loop, fresh bool) string {
+// It leads with what the step runs on (runson.go), which is why it is never
+// empty: a prompt with no options of its own still runs on some model, and
+// that is the one fact about a step the composer's rows do not show. The
+// value is returned too, for the next step of a same-session loop to start
+// from:
+//
+//	new session (each, fresh, loop's first)   newSessionRunsOnValue(eff)
+//	existing pane, first step                 live agent_model, then eff's /model pick
+//	same session, later step                  prev.carried(i), then eff's /model pick
+func (m model) flowStep(i int, c batchCand, t dropTarget, loop, fresh bool, prev runsOn, live string) (string, runsOn) {
 	own, images := m.flowOwn(c)
 	eff := overlaySession(own, sessionPtr(m.batch.session))
 	if loop && !fresh && eff != nil {
@@ -411,19 +428,81 @@ func (m model) flowStep(i int, c batchCand, t dropTarget, loop, fresh bool) stri
 		// a drop into a running pane of the launched agent (loopAction).
 		agent = firstNonEmpty(t.command, "claude")
 	}
-	return flowSetup(eff, images, intoPane, t.command, agent)
+
+	var r runsOn
+	switch {
+	case !intoPane:
+		r = m.flowNewSessionRunsOn(eff, t)
+	case loop && !fresh && i > 0:
+		// prompt i (1-based) is the one that left the session where it is.
+		r = prev.carried(i).pick(eff, agent)
+	default:
+		r, _ = liveRunsOn(live)
+		r = r.pick(eff, agent)
+	}
+	return joinSegs(r.String(), flowSetup(eff, images, intoPane, t.command, agent)), r
+}
+
+// flowNewSessionRunsOn is newSessionRunsOnValue for the batch's target: the
+// project's settings for a plain new session, the repo's for a worktree (whose
+// fresh checkout has no settings.local.json), as the picker row resolved them.
+func (m model) flowNewSessionRunsOn(eff *SessionOpts, t dropTarget) runsOn {
+	dir := m.ctx.projectDir()
+	if t.worktree {
+		dir = firstNonEmpty(gitRepoRoot(dir), dir)
+	}
+	return newSessionRunsOnValue(eff, firstNonEmpty(t.command, "claude"), dir, t.worktree)
+}
+
+// flowLiveAgentModel is the target pane's agent_model from a fresh pane.list
+// — "" for a new-session target, without a socket, or when the pane is not
+// listed (askDropBatch has already refused a target that is gone; a failed
+// read here only costs the line its live values, so it says "not reported"
+// rather than blocking the question).
+func (m model) flowLiveAgentModel(t dropTarget) string {
+	if t.kind != targetExistingPane || m.client == nil {
+		return ""
+	}
+	panes, err := m.client.paneList()
+	if err != nil {
+		return ""
+	}
+	if p, ok := findPane(panes, t.pane); ok {
+		return p.AgentModel
+	}
+	return ""
+}
+
+// joinSegs joins the non-empty clauses of a detail line.
+func joinSegs(segs ...string) string {
+	var keep []string
+	for _, s := range segs {
+		if s != "" {
+			keep = append(keep, s)
+		}
+	}
+	return strings.Join(keep, " · ")
 }
 
 // flowCombinedStep is flowStep for the one combined message: only the batch's
-// options, and every prompt's images.
-func (m model) flowCombinedStep() string {
+// options, and every prompt's images. It is said as a clause after "The one
+// message", so the runs-on segment is worded to follow it.
+func (m model) flowCombinedStep(live string) string {
 	t := m.batch.target
 	images := 0
 	for _, c := range m.batch.picked {
 		_, k := m.flowOwn(c)
 		images += k
 	}
-	return flowSetup(sessionPtr(m.batch.session), images, t.kind == targetExistingPane, t.command, t.agent)
+	eff := sessionPtr(m.batch.session)
+	var r runsOn
+	if t.kind == targetExistingPane {
+		r, _ = liveRunsOn(live)
+		r = r.pick(eff, t.agent)
+	} else {
+		r = m.flowNewSessionRunsOn(eff, t)
+	}
+	return joinSegs(r.String(), flowSetup(eff, images, t.kind == targetExistingPane, t.command, t.agent))
 }
 
 // flowSetup renders one step's setup as a clause list: how the session

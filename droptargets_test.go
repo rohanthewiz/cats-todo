@@ -202,8 +202,10 @@ func TestTargetFilterSearchesFoldedAgents(t *testing.T) {
 // TestRunningPaneRowShowsContextFill pins the running-pane row carrying the
 // agent's model string — model, effort and context fill ("43k/1M"), as cats
 // resolves it for its AGENTS hover card — between the state and the cwd, so
-// how full a session is can be read before the pick. A pane cats resolved no
-// model for keeps the old "[state] cwd" shape.
+// how full a session is can be read before the pick. The model and effort now
+// ride in the "runs …" segment (runson.go) with their source, the fill after
+// it; a pane cats resolved no model for says so in words rather than leaving
+// the question of what the prompt will run on open.
 func TestRunningPaneRowShowsContextFill(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	m, _, _ := newModelInTemp(t)
@@ -225,15 +227,15 @@ func TestRunningPaneRowShowsContextFill(t *testing.T) {
 			got[tg.pane] = tg.desc
 		}
 	}
-	if want := "[idle] claude-opus-5 · high · 43k/1M · /here"; got[1] != want {
+	if want := "[idle] runs claude-opus-5 · high effort (session now) · 43k/1M · /here"; got[1] != want {
 		t.Errorf("claude row desc = %q, want %q", got[1], want)
 	}
-	if !strings.HasPrefix(got[2], "[working] /here") {
-		t.Errorf("model-less row desc = %q, want it to start %q", got[2], "[working] /here")
+	if want := "[working] model and effort not reported for this session · /here"; !strings.HasPrefix(got[2], want) {
+		t.Errorf("model-less row desc = %q, want it to start %q", got[2], want)
 	}
 	// A titled session says what it is about, right after its state, so two
 	// claude panes in one project are told apart (N-075).
-	if want := "[idle] “Fix the flaky drop test” · /here"; got[3] != want {
+	if want := "[idle] “Fix the flaky drop test” · model and effort not reported for this session · /here"; got[3] != want {
 		t.Errorf("titled row desc = %q, want %q", got[3], want)
 	}
 }
@@ -272,8 +274,13 @@ func TestRunningClaudeRowSaysModelAndEffortWontApply(t *testing.T) {
 	if want := "the session's permission mode won't be applied to a running claude"; !strings.Contains(pane, want) {
 		t.Errorf("running claude row = %q, want it to contain %q", pane, want)
 	}
-	if strings.Contains(pane, "model") || strings.Contains(pane, "effort") {
+	if strings.Contains(pane, "model won't") || strings.Contains(pane, "effort won't") ||
+		strings.Contains(pane, "model/effort") {
 		t.Errorf("running claude row still warns about model/effort the picker now sets: %q", pane)
+	}
+	// Instead it says what the pick sets them to.
+	if want := "runs sonnet · high effort (this drop)"; !strings.Contains(pane, want) {
+		t.Errorf("running claude row = %q, want it to contain %q", pane, want)
 	}
 }
 

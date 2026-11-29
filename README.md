@@ -169,16 +169,46 @@ the conversation, minus its status glyph: `[idle] “Fix the flaky drop test” 
 …`. It is what tells two agents in one project apart. A session that has no
 topic yet shows none.
 
-The row also carries what its agent is running under and how full
-its context is — `[idle] claude-opus-5 · high · 43k/1M · ~/projs/app` — the
-same string cats shows in its AGENTS hover card, read from the agent's own
-history and delivered in `pane.list`. It sits ahead of the directory because
-the directory is the part a narrow pane cuts off, and because a session's fill
-decides the pick nearly as much as its state does: a long prompt dropped into a
-window that is nearly full gets compacted on arrival. It is part of the row's
-searchable text, so typing `opus` narrows the picker to the panes running it.
-Agents cats cannot resolve a model for (anything but Claude Code and Copilot,
-today) simply show none.
+Every row says what the prompt will **run on** there — model and effort — and
+where that answer comes from, so the cost and capability of a drop are read
+before it is made rather than discovered after:
+
+```
+＋ New Claude Code session     runs sonnet · high effort (this drop) · open a new tab…
+＋ New Claude Code session     runs opus (user settings) · default effort · open a new tab…
+claude · app (this project)   [idle] runs claude-opus-5 · high effort (session now) · 43k/1M · ~/projs/app
+claude · app (this project)   [idle] runs sonnet (this drop, now claude-opus-5) · high effort (session now) · …
+claude · ced (this project)   [cleared] model and effort not reported for this session · ~/projs/go/ced
+＋ New GitHub Copilot session  runs copilot's own model and effort (not read here) · …
+```
+
+The prompt's own ⚙ Session model and effort win wherever the drop can apply
+them: as launch flags on a new claude session, and through the `/model`
+picker's session-only pick on a running one (see [Model and effort in a
+running pane](#model-and-effort-in-a-running-pane)). Whatever the prompt
+leaves unset is what the destination would use on its own. A new claude
+session resolves it the way Claude Code does — `$ANTHROPIC_MODEL` /
+`$CLAUDE_CODE_EFFORT_LEVEL`, then a settings file's `env` block naming them,
+then the `model` / `effortLevel` keys of managed, local, project and user
+settings, highest first — and a worktree row skips the local layer, because
+`settings.local.json` is gitignored and the fresh checkout does not have it.
+Nothing set anywhere reads "default model" / "default effort": Claude Code's
+built-in default depends on the account's plan and is not guessed at. The env
+vars are read from this process, while the new tab is launched by cats; both
+inherit the same login, and the row names the variable so a mismatch is easy
+to chase.
+
+A running pane's live values are what cats shows in its AGENTS hover card,
+read from the agent's own history and delivered in `pane.list` along with how
+full the context is — `43k/1M`, kept after the segment. That sits ahead of the
+directory because the directory is the part a narrow pane cuts off, and
+because a session's fill decides the pick nearly as much as its state does: a
+long prompt dropped into a window that is nearly full gets compacted on
+arrival. It is part of the row's searchable text, so typing `opus` narrows the
+picker to the panes running it — still true when the drop will switch it,
+since the live model stays in the source. A session cats has nothing to read
+for (a cleared one, a brand-new one, or an agent other than Claude Code and
+Copilot) says so in words rather than leaving the question open.
 
 Picking a row is two decisions in one key. `enter` — or a click on the row —
 **drops & runs**: the prompt is typed into the agent and submitted, because
@@ -1028,11 +1058,12 @@ that spells out in sentences, in order, exactly what dropping will do:
 │ same session, only after the one before it has finished …                │
 │                                                                          │
 │  1. Fix flaky drop test                                                  │
-│     starts claude --model sonnet --effort high                           │
+│     runs sonnet · high effort (this drop) · starts claude --model sonnet │
+│     --effort high                                                        │
 │  2. Rename headings                                                      │
-│     model/effort not applied, the running pane keeps its own · then: …   │
+│     runs sonnet · high effort (set by prompt 1) · then: …                │
 │  3. Global task                                                          │
-│     model/effort not applied, the running pane keeps its own             │
+│     runs sonnet (set by prompt 1) · low effort (this drop, now high) · … │
 │                                                                          │
 │  • After each prompt, submits “/compact” to that same session and waits  │
 │    for it to finish too — but not after the last prompt.                 │
@@ -1049,7 +1080,14 @@ that spells out in sentences, in order, exactly what dropping will do:
 
 It covers the delivery mode and where it goes: how many sessions open, on a
 worktree or not, in which directory, or which running pane. Then each prompt in
-delivery order, with what it runs with: the launch flags a new session starts
+delivery order, with what it runs with. Each prompt's line leads with the
+model and effort it will **run on**, worded as the [drop picker's
+rows](#using-the-manager) are: the prompt's own (`this drop`), Claude Code's
+settings for a new session, or the target pane's live values. A same-session
+loop carries them forward — prompt 2 starts from what prompt 1 left the
+session on, so a value prompt 1 set reads `set by prompt 1` there, and a pick
+of prompt 2's own shows what it replaces (`this drop, now high`). After that
+come the launch flags a new session starts
 with, the `/clear` a running pane is sent first (and the options a running
 pane won't be given), the context command and extra files
 asked for first, the wrap-up steps it carries, and its attached images. A loop
@@ -1061,8 +1099,8 @@ bookkeeping: Next List items saved to the backlog first, an edited batch taken
 off its schedule, the record, and the done marks.
 
 The sentences aren't written per case. They come from the same functions the
-delivery runs (`overlaySession`, `launchArgs`, `paneSetupCommands`, the
-prompt's wrap-up, `loopFinishText`), so the dialog can't describe a flow the
+delivery runs (`overlaySession`, `launchArgs`, `paneSetupCommands`,
+`paneSessionPick`, the prompt's wrap-up, `loopFinishText`), so the dialog can't describe a flow the
 batch won't run.
 
 `enter` (or `y`, or the drop chord again) confirms; `esc`, `n`, **✕ Back** or a

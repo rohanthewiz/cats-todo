@@ -4932,9 +4932,16 @@ func (m model) buildTargetsFor(all bool) ([]dropTarget, fuzzyList) {
 		flagNote = " · the session's model/effort flags are claude-only and won't be passed"
 	}
 
+	// What each new session will run on (runson.go) leads its description: it
+	// is the part that differs between rows that otherwise only differ in
+	// agent, and the "open a new tab…" tail is what a narrow pane can afford
+	// to lose.
+	projDir := m.ctx.projectDir()
+
 	var targets []dropTarget
 	for _, a := range newAgents {
-		desc := "open a new tab in " + wsLabel + " and launch " + a.command
+		desc := newSessionRunsOn(td.Session, a.command, projDir, false) +
+			" · open a new tab in " + wsLabel + " and launch " + a.command
 		if !isClaudeCommand(a.command) {
 			desc += flagNote
 		}
@@ -4951,7 +4958,9 @@ func (m model) buildTargetsFor(all bool) ([]dropTarget, fuzzyList) {
 	// startDrop refuses to open the picker at all without one.
 	if repo := gitRepoRoot(m.ctx.projectDir()); repo != "" {
 		for _, a := range newAgents {
-			desc := "branch " + baseName(repo) + " into a fresh checkout, open it as a workspace, and launch " +
+			// worktree=true: the fresh checkout has no settings.local.json.
+			desc := newSessionRunsOn(td.Session, a.command, repo, true) +
+				" · branch " + baseName(repo) + " into a fresh checkout, open it as a workspace, and launch " +
 				a.command + " there"
 			if !isClaudeCommand(a.command) {
 				desc += flagNote
@@ -5009,9 +5018,17 @@ func (m model) buildTargetsFor(all bool) ([]dropTarget, fuzzyList) {
 			// on arrival. Kept in desc (not a descMark) so the filter
 			// matches it too — typing "opus" or "fable" finds those panes.
 			// Empty for agents cats cannot resolve, which just omit it.
-			if p.AgentModel != "" {
-				desc = p.AgentModel + " · " + desc
+			//
+			// The model and effort are folded into the "runs …" segment
+			// (paneRunsOn, runson.go), which also says what this drop's own
+			// /model pick will switch them to, and says "not reported" for a
+			// session cats has nothing to read for (a cleared one) rather
+			// than leaving the question open. The fill stays after it.
+			runsOn, fill := paneRunsOn(td.Session, p.Agent, p.AgentModel)
+			if fill != "" {
+				desc = fill + " · " + desc
 			}
+			desc = runsOn + " · " + desc
 			// What the session is about, which is what tells two agents in
 			// the same project apart. Before this, three claude panes in one
 			// workspace drew three identical rows (N-075). It goes first

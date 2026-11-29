@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rohanthewiz/cats/wire"
 )
 
 // composerWith opens the composer and picks titles, in that order.
@@ -320,5 +321,100 @@ func TestDropConfirmHoldsThePaste(t *testing.T) {
 	m = next.(model)
 	if v := m.batch.name.Value(); v != "" {
 		t.Errorf("name = %q after a paste under the dialog", v)
+	}
+}
+
+// detailLines are the dialog's per-prompt detail lines, in order.
+func detailLines(m model) []string {
+	var out []string
+	for _, l := range m.batch.confirm.lines {
+		if l.detail {
+			out = append(out, l.text)
+		}
+	}
+	return out
+}
+
+// TestDropConfirmSaysWhatEachPromptRunsOn: every prompt's line leads with the
+// model and effort it will run on. In a same-session loop the second prompt
+// starts from what the first left the session on — "set by prompt 1", not
+// "this drop", which would name the wrong prompt — and lays its own /model
+// pick over it. Settings are isolated so the default model is a known one.
+func TestDropConfirmSaysWhatEachPromptRunsOn(t *testing.T) {
+	_, write := isolateClaudeSettings(t)
+	write("user", `{"model":"opus"}`)
+	m, project, _ := batchModel(t, 120, 30)
+	m.client = &catsClient{}
+	if err := project.setSession(project.todos[0].ID, &SessionOpts{Model: "sonnet"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := project.setSession(project.todos[1].ID, &SessionOpts{Effort: "high"}); err != nil {
+		t.Fatal(err)
+	}
+	m = composerWith(t, m, "Fix flaky drop test", "Rename headings", "Add cleanup command")
+	m.batch.deliver = deliverLoop
+	next, _ := m.askDropBatch()
+	m = next.(model)
+
+	got := detailLines(m)
+	want := []string{
+		"runs sonnet (this drop) · default effort",
+		"runs sonnet (set by prompt 1) · high effort (this drop)",
+		"runs sonnet (set by prompt 1) · high effort (set by prompt 2)",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("detail lines = %q, want %d", got, len(want))
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Errorf("prompt %d line = %q, want it to start %q", i+1, got[i], want[i])
+		}
+	}
+
+	// All at once: each prompt opens its own session, so nothing carries and
+	// an unset value comes from Claude Code's settings.
+	m.batch.confirm = batchDropConfirm{}
+	m.batch.deliver = deliverEach
+	next, _ = m.askDropBatch()
+	m = next.(model)
+	if got := detailLines(m); len(got) != 3 || !strings.HasPrefix(got[2], "runs opus (user settings) · default effort") {
+		t.Errorf("all-at-once lines = %q, want the third from user settings", got)
+	}
+}
+
+// TestDropConfirmRunsOnALivePane: a batch aimed at a running pane starts from
+// the pane's live model (pane.list's agent_model, the picker row's snapshot),
+// and a prompt's own pick is shown over it with the live value kept.
+func TestDropConfirmRunsOnALivePane(t *testing.T) {
+	isolateClaudeSettings(t)
+	m, project, _ := batchModel(t, 120, 30)
+	m.client = fakeCatsSocket(t,
+		[]wire.PaneInfo{{Pane: 7, Handle: "w1:p7", PaneMeta: wire.PaneMeta{Agent: "claude", AgentState: "idle",
+			AgentModel: "claude-opus-5 · high · 43k/1M", Cwd: "/here"}}},
+		[]wire.WorkspaceEntry{{ID: "w1", Name: "here"}},
+	)
+	if err := project.setSession(project.todos[1].ID, &SessionOpts{Effort: "low"}); err != nil {
+		t.Fatal(err)
+	}
+	m = composerWith(t, m, "Fix flaky drop test", "Rename headings")
+	m.batch.deliver = deliverLoop
+	m.batch.target = dropTarget{kind: targetExistingPane, pane: 7, agent: "claude", label: "claude · here"}
+	next, _ := m.askDropBatch()
+	m = next.(model)
+	if !m.batch.confirm.open {
+		t.Fatalf("dialog did not open; status %q", m.status)
+	}
+	got := detailLines(m)
+	want := []string{
+		"runs claude-opus-5 · high effort (session now)",
+		"runs claude-opus-5 (session now) · low effort (this drop, now high)",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("detail lines = %q, want %d", got, len(want))
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Errorf("prompt %d line = %q, want it to start %q", i+1, got[i], want[i])
+		}
 	}
 }
