@@ -227,7 +227,7 @@ func (m *model) placeNextPad() {
 // newNextPadInput is the pad's field, in the box's own colours (see
 // newFlagPadInput for why the panel background is set on the text too).
 func newNextPadInput(placeholder string, width int) textinput.Model {
-	ti := textinput.New()
+	ti := newTextInput()
 	ti.Placeholder = placeholder
 	ti.Prompt = ""
 	// A closing comment is a sentence or two; the field scrolls sideways and
@@ -260,8 +260,12 @@ func (m model) updateNextPad(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.next.say(id+" left where it was", false)
 		return m, nil
 	}
+	pasted, ok := pasteKey(msg) // ctrl+v, through the pinned reader
+	if !ok {
+		return m, nil
+	}
 	var cmd tea.Cmd
-	m.nextPad.input, cmd = m.nextPad.input.Update(msg)
+	m.nextPad.input, cmd = m.nextPad.input.Update(pasted)
 	return m, cmd
 }
 

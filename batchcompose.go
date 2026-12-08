@@ -329,16 +329,16 @@ func defaultBatchTarget() dropTarget {
 
 // beginBatchCompose opens the composer with preset already picked, on source.
 func (m model) beginBatchCompose(from uiStage, source int, preset []batchCand) (tea.Model, tea.Cmd) {
-	ti := textinput.New()
+	ti := newTextInput()
 	ti.Prompt = ""
 	ti.Placeholder = "optional"
 	ti.CharLimit = 80
-	wi := textinput.New()
+	wi := newTextInput()
 	wi.Prompt = ""
 	wi.Placeholder = "now — or 15:30 · in 2h · tomorrow 9:00"
 	wi.CharLimit = 40
 	box := func(placeholder string, limit int) textinput.Model {
-		t := textinput.New()
+		t := newTextInput()
 		t.Prompt = ""
 		t.Placeholder = placeholder
 		t.CharLimit = limit
@@ -1294,9 +1294,13 @@ func (m model) updateBatchCompose(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				bc.moveSetRow(1)
 				return m, m.setBatchFocus(batchFocusSettings)
 			}
+			pasted, ok := pasteKey(msg) // ctrl+v, through the pinned reader
+			if !ok {
+				return m, nil
+			}
 			var cmd tea.Cmd
 			f := bc.setField()
-			*f, cmd = f.Update(msg)
+			*f, cmd = f.Update(pasted)
 			return m, cmd
 		case batchSetTarget:
 			if s == "enter" || s == "space" || s == " " {

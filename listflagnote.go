@@ -132,7 +132,7 @@ func (m model) beginFlagNote(ref todoRef, x, y int, raised bool) (tea.Model, tea
 // run of unstyled cells inside the box would let the row underneath show
 // through it, the same reason every menu row is padded to the box's width.
 func newFlagPadInput(note string, width int) textinput.Model {
-	ti := textinput.New()
+	ti := newTextInput()
 	ti.Placeholder = "why this one is flagged (optional)"
 	ti.Prompt = ""
 	// The same limit the form's field keeps, for the same reason: a note is a
@@ -177,8 +177,12 @@ func (m model) updateFlagNote(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	pasted, ok := pasteKey(msg) // ctrl+v, through the pinned reader
+	if !ok {
+		return m, nil
+	}
 	var cmd tea.Cmd
-	m.flagPad.input, cmd = m.flagPad.input.Update(msg)
+	m.flagPad.input, cmd = m.flagPad.input.Update(pasted)
 	return m, cmd
 }
 

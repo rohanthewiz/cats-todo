@@ -3013,13 +3013,13 @@ const formChromeHeight = formPromptRow + 7
 // newFormInputs builds the title field and prompt editor, sized to the screen
 // and pre-filled with the given values.
 func (m model) newFormInputs(title, prompt string) (textinput.Model, textarea.Model) {
-	ti := textinput.New()
+	ti := newTextInput()
 	ti.Placeholder = "Short title (optional — derived from the prompt if blank)"
 	ti.Prompt = ""
 	ti.CharLimit = 140
 	ti.SetValue(title)
 
-	ta := textarea.New()
+	ta := newTextArea()
 	ta.Placeholder = "The prompt to hand Claude Code later…"
 	ta.ShowLineNumbers = false
 	ta.CharLimit = 0
@@ -3085,7 +3085,7 @@ func flagInputWidth(paneWidth int) int {
 // newFormInputs is: the value belongs to the prompt being edited, and a field
 // carried between forms is the one that shows the last prompt's words.
 func (m model) newFlagInput(note string) textinput.Model {
-	ti := textinput.New()
+	ti := newTextInput()
 	ti.Placeholder = "why this one is flagged (optional)"
 	ti.Prompt = ""
 	// A note is a phrase, not a paragraph — the row it is read back on (the
@@ -3275,7 +3275,10 @@ func (m model) updateForm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// copy, never to leave.
 		m.formNote = "nothing selected — sweep the prompt, or hold shift with ←/→, then copy"
 		return m, nil
-	case "super+v", "meta+v":
+	case "super+v", "meta+v", "ctrl+v":
+		// ctrl+v as well: the library's own ctrl+v is switched off on these
+		// fields (pastekey.go), so the form's paste reads the clipboard one way
+		// whichever key asked.
 		return m.pasteFormClipboard()
 	case "esc":
 		return m.cancelForm()
@@ -3676,9 +3679,16 @@ func promptCopyChord(s string) bool {
 	return false
 }
 
+// promptPasteChord is the paste half of the pair above.
+//
+// ctrl+v is in the paste set too, though it is no Cmd spelling: it is the
+// terminal-native paste key, it does reach this program under cats, and the
+// input library's own handling of it ran pbpaste with whatever locale the pane
+// had (see pastekey.go). Treating it as one more spelling of the chord gives it
+// the pinned reader, the selection replacement and the column mode for free.
 func promptPasteChord(s string) bool {
 	switch s {
-	case "super+v", "meta+v":
+	case "super+v", "meta+v", "ctrl+v":
 		return true
 	}
 	return false
@@ -3898,7 +3908,7 @@ func (m model) newFormImages(sc scope, td Todo) []formImage {
 // are blurred so only one cursor blinks; closeImages restores whichever field
 // had focus.
 func (m model) beginImages() (tea.Model, tea.Cmd) {
-	ti := textinput.New()
+	ti := newTextInput()
 	ti.Placeholder = "path to an image — paste it, or drag the file onto this pane"
 	ti.Prompt = ""
 	if w := m.width - 4; w >= 20 {
@@ -3968,8 +3978,14 @@ func (m model) updateImages(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	// Text, then: the same paste as every other field, through the reader
+	// with the pinned locale (pastekey.go) rather than the library's own.
+	pasted, ok := pasteKey(msg)
+	if !ok {
+		return m, nil
+	}
 	var cmd tea.Cmd
-	m.imgInput, cmd = m.imgInput.Update(msg)
+	m.imgInput, cmd = m.imgInput.Update(pasted)
 	return m, cmd
 }
 
@@ -4194,7 +4210,7 @@ func (m model) beginSession() (tea.Model, tea.Cmd) {
 	m.sessSkills = sessSkillsAvailable()
 	m.setSessStatus("", false)
 
-	ti := textinput.New()
+	ti := newTextInput()
 	ti.Prompt = ""
 	ti.SetWidth(sessInputWidth(m.width))
 	m.sessInput = ti
@@ -4389,8 +4405,12 @@ func (m model) updateSession(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	pasted, ok := pasteKey(msg) // ctrl+v, through the pinned reader
+	if !ok {
+		return m, nil
+	}
 	var cmd tea.Cmd
-	m.sessInput, cmd = m.sessInput.Update(msg)
+	m.sessInput, cmd = m.sessInput.Update(pasted)
 	return m, cmd
 }
 
@@ -5321,7 +5341,7 @@ func (m model) beginSchedule() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	ti := textinput.New()
+	ti := newTextInput()
 	ti.Prompt = ""
 	// No placeholder: the example line under the input names the forms and
 	// stays put while the user types — a placeholder would say the same thing
@@ -5389,8 +5409,12 @@ func (m model) updateSchedule(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.stage = stageTarget
 		return m, textinput.Blink
 	}
+	pasted, ok := pasteKey(msg) // ctrl+v, through the pinned reader
+	if !ok {
+		return m, nil
+	}
 	var cmd tea.Cmd
-	m.schedInput, cmd = m.schedInput.Update(msg)
+	m.schedInput, cmd = m.schedInput.Update(pasted)
 	if m.schedErr != "" {
 		m.schedErr = "" // the error described the last attempt, not this text
 	}

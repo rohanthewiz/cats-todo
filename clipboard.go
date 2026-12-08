@@ -26,6 +26,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	atottoclip "github.com/atotto/clipboard"
 )
 
 // clipboardTimeout bounds an osascript call. The read is normally a few
@@ -238,12 +239,28 @@ end try`, dst)
 // supported=false is "there is no local pasteboard to reach here, ask the
 // terminal instead"; it is not a failure.
 //
+// Off macOS the local read is atotto/clipboard (xclip, xsel or wl-paste on
+// Linux), the reader the input library's own ctrl+v binding used before
+// pastekey.go took that key over. Those tools hand back the selection's bytes
+// as they are, with no locale in the way, so there is nothing to pin. When none
+// of them is installed, or the one that is cannot reach a display (a headless
+// box), the answer is supported=false rather than an error: the form then asks
+// the terminal, which is what it always did off macOS, and a bare field drops
+// the key, which is what the library did with the same failure.
+//
 // A variable, like cdxStateFile in export.go and for the same reason: the tests
 // drive the editor's paste and must be handed a clipboard rather than whatever
 // the machine running them happens to be holding.
 var readClipboardText = func() (text string, supported bool, err error) {
 	if runtime.GOOS != "darwin" {
-		return "", false, nil
+		if atottoclip.Unsupported {
+			return "", false, nil
+		}
+		s, err := atottoclip.ReadAll()
+		if err != nil {
+			return "", false, nil
+		}
+		return s, true, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), clipboardTimeout)
 	defer cancel()

@@ -2563,10 +2563,19 @@ press instead of acting on it. Unlike `ctrl+c`, `cmd+c` never quits — the quit
 is a liberty worth taking on the chord that always works, and not worth taking
 twice — so with nothing selected it says there was nothing to copy. Pasting
 works in the title as well as the prompt; on the annotation bar it says where it
-does work rather than spraying text at whichever field last held the keys. Off
-macOS there is no local pasteboard to read, so the chord asks the terminal over
-OSC 52 — a read many terminals refuse — and reports an empty answer rather than
-pretending.
+does work rather than spraying text at whichever field last held the keys.
+
+`ctrl+v` pastes the same way, in the editor and in every other text box (the
+list's query, the pickers, the note pads, the host prompt), wherever the screen
+has not given the key a meaning of its own: on the list it is still the prompt
+view, and in the attachment editor an image on the clipboard still wins. The
+clipboard is read with the locale pinned to UTF-8, so curly quotes, accents and
+emoji come through whole even in a terminal or pane with no `LANG`, or with
+`LC_ALL=C`. Off macOS the read goes to `xclip`, `xsel` or `wl-paste`, whichever
+is installed. With none of them, or no display for them to reach, the editor's
+paste asks the terminal over OSC 52 instead (a read many terminals refuse) and
+reports an empty answer rather than pretending; any other box just leaves its
+text as it was.
 
 **`ctrl+x` cuts** the highlighted run: it goes on the clipboard by the same road
 a copy takes, and comes out of the prompt with the caret left where it began.

@@ -471,7 +471,7 @@ const (
 // screen that quietly reinterpreted what was typed into it as an address would
 // be the kind of cleverness nobody can undo when it guesses wrong.
 func (m model) beginPeerAddr(purpose peerAddrPurpose) (tea.Model, tea.Cmd) {
-	in := textinput.New()
+	in := newTextInput()
 	in.Placeholder = "hostname or 192.168.1.20 (:" + strconv.Itoa(peerDefaultPort) + " assumed)"
 	in.SetWidth(max(m.width-4, 20))
 	in.Focus()
@@ -498,8 +498,12 @@ func (m model) updatePeerAddr(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		return m.usePeerAddr()
 	}
+	pasted, ok := pasteKey(msg) // ctrl+v, through the pinned reader
+	if !ok {
+		return m, nil
+	}
 	var cmd tea.Cmd
-	m.peerAddrInput, cmd = m.peerAddrInput.Update(msg)
+	m.peerAddrInput, cmd = m.peerAddrInput.Update(pasted)
 	return m, cmd
 }
 

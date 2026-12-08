@@ -204,7 +204,7 @@ const searchFieldWidth = 34
 
 // newFuzzyList builds a list over items with a focused, empty query box.
 func newFuzzyList(placeholder string, items []listItem) fuzzyList {
-	ti := textinput.New()
+	ti := newTextInput()
 	ti.Placeholder = placeholder
 	ti.Prompt = ""
 	// A fixed width keeps the field's rails still: without it the box would hug
@@ -648,6 +648,12 @@ func (l *fuzzyList) selectedIndex() int {
 
 // editQuery feeds a message to the query box and re-filters.
 func (l *fuzzyList) editQuery(msg tea.Msg) tea.Cmd {
+	// A ctrl+v that got this far was not claimed by the screen, so it is a
+	// paste into the query box (pastekey.go).
+	msg, ok := pasteKey(msg)
+	if !ok {
+		return nil
+	}
 	var cmd tea.Cmd
 	l.input, cmd = l.input.Update(msg)
 	l.filter()
