@@ -87,16 +87,6 @@ Seeded 2026-09-24 by `/next-list seed` from the 15 session docs
   fixtures at a temp `CATS_TODO_CONFIG_DIR` (or build the model from
   `defaultSettings()`).
 
-- **N-093** · raised `2026-1024-1340-list-wheel-scroll` · value low
-  Give the Export-to-project picker (`exportList`, `stageExport`) a scroll
-  window. Its rows (cats workspaces, the other backlog, cdx recents, the
-  folder browser) can outgrow the pane, and today they are all drawn and
-  clipped. Size it from the pane (the folder browser's long directories
-  are the likely overflow), and only
-  then can it take the wheel the way the windowed lists do (`wheel.go`:
-  route its stage in `Update`'s `tea.MouseWheelMsg` case to
-  `fuzzyList.scrollBy`).
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -309,6 +299,21 @@ declined.
 
 ## Closed
 
+- **N-093** · closed 2026-12-09, `2026-1209-1410-export-picker-window` · raised `2026-1024-1340-list-wheel-scroll`
+  — The export picker is windowed: `sizeExportWindow` (export.go) fits
+  `setMaxRows` to the pane (less `exportRowsRow`, `exportChromeBelow` —
+  the blank + footer cap — and `separatorLines` for its headings), called
+  from `startExportSubject`, from `applyPeers` (the beacon's answer grows
+  the list under the window), from `applySizes`, and from `backToExport`
+  on the return from the folder browser or the host prompt; `wheelExport`
+  (wheel.go) routes `tea.MouseWheelMsg` to `fuzzyList.scrollBy`. The
+  premise's "folder browser's long directories" was already covered: the
+  browser is the file picker's stage, windowed by `filePicker.resize` and
+  wheeled by `wheelFiles`, so the overflow this fixed was the picker's own
+  rows (workspaces, recents, peers). Tests in wheel_test.go pin the frame
+  height, the ▾ count, the highlight staying drawn, `rowAtLine` on a
+  scrolled window, resize, the refit on the way back from both screens,
+  the unwindowed open with no height, and the wheel.
 - **N-080** · closed 2026-11-06, `2026-1106-1154-export-announces-new-backlog` · raised `2026-1002-1322-backlog-search-repo-boundary`
   — Said, not asked: the picker row already reads `no backlog yet — will
   be created` and the user chose it, so a second question would confirm a
