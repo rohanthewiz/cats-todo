@@ -584,7 +584,7 @@ func (m model) closeFiles() (tea.Model, tea.Cmd) {
 		return m, textinput.Blink
 	}
 	if m.files.browsingForExport() {
-		m.stage = stageExport
+		m.backToExport()
 		return m, textinput.Blink
 	}
 	m.stage = stageForm

@@ -623,3 +623,166 @@ func TestWheelScrollsTheImportPicker(t *testing.T) {
 		t.Errorf("back up three: top = %d, want 0", m.importList.top)
 	}
 }
+
+// tallExportPicker is the export picker (ctrl+o) in a pane of the given
+// height, with n peers answering the beacon — more destinations than the pane
+// holds. The peers arrive through applyPeers, the road the beacon's answer
+// takes, so the window is the one that answer leaves behind (tallImportPicker's
+// twin).
+func tallExportPicker(t *testing.T, n, height int) model {
+	t.Helper()
+	m, _ := exportModel(t)
+	m.height = height
+	next, _ := m.Update(pressKey("ctrl+o"))
+	m = next.(model)
+	if m.stage != stageExport {
+		t.Fatalf("ctrl+o → stage %v, want stageExport", m.stage)
+	}
+	found := make([]peer, n)
+	for i := range found {
+		found[i] = peer{name: fmt.Sprintf("studio-%02d", i), addr: fmt.Sprintf("10.0.0.%d:7420", i+1)}
+	}
+	next, _ = m.applyPeers(found)
+	m = next.(model)
+	if m.exportList.maxTop() == 0 {
+		t.Fatalf("%d destinations do not overflow a %d-line pane (maxRows=%d)", len(m.exportTargets), height, m.exportList.maxRows)
+	}
+	return m
+}
+
+// TestExportPickerIsWindowed (N-093): the export picker drew every
+// destination and left the pane to clip the rest, so a busy machine and
+// network had no ▾ count and the arrow keys could walk the highlight out of
+// sight. It now fits a window to the pane: the frame stays within the height,
+// the overflow is counted, the highlight is always a drawn row, and a click
+// still lands on the destination under it once the window has scrolled.
+func TestExportPickerIsWindowed(t *testing.T) {
+	const height = 20
+	m := tallExportPicker(t, 30, height)
+	want := height - exportRowsRow - exportChromeBelow - m.exportList.separatorLines()
+	if m.exportList.maxRows != want {
+		t.Errorf("maxRows = %d, want %d (pane less the picker's chrome and its headings)", m.exportList.maxRows, want)
+	}
+	frame := m.viewExport()
+	if n := strings.Count(frame, "\n") + 1; n > height {
+		t.Errorf("the picker draws %d lines into a %d-line pane:\n%s", n, height, frame)
+	}
+	if !strings.Contains(frame, overflowDownGlyph) {
+		t.Errorf("no %s count for the destinations below the window:\n%s", overflowDownGlyph, frame)
+	}
+	for range len(m.exportTargets) {
+		next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+		m = next.(model)
+		assertCursorDrawn(t, m.exportList, "after down")
+	}
+	// Walked to the bottom: the window sits among the peer rows, past every
+	// heading but the network's, so a drawn row's line is a straight offset
+	// from exportRowsRow once the window's own top is below that heading.
+	lo, hi := m.exportList.window()
+	if hi != len(m.exportTargets) {
+		t.Fatalf("walking the highlight to the end left the window at [%d,%d) of %d", lo, hi, len(m.exportTargets))
+	}
+	for i := lo; i < hi; i++ {
+		if !m.exportList.filtered[i].item.selectable {
+			t.Fatalf("row %d in the bottom window is a heading; the fixture needs more peers", i)
+		}
+	}
+	lines := strings.Split(ansi.Strip(m.viewExport()), "\n")
+	for i := lo; i < hi; i++ {
+		y := exportRowsRow + i - lo
+		got, ok := m.exportList.rowAtLine(y - exportRowsRow)
+		if !ok || got != i {
+			t.Fatalf("rowAtLine(%d) = %d,%v, want row %d", y-exportRowsRow, got, ok, i)
+		}
+		if label := m.exportTargets[i].label; !strings.Contains(lines[y], label) {
+			t.Fatalf("line %d is %q, want the row for %s", y, lines[y], label)
+		}
+	}
+}
+
+// TestExportPickerResizes: a pane that shrinks under the picker shrinks its
+// window and keeps the highlight on screen, and one tall enough for every
+// destination drops the overflow.
+func TestExportPickerResizes(t *testing.T) {
+	m := tallExportPicker(t, 30, 30)
+	m.exportList.selectRef(len(m.exportTargets) - 2)
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 15})
+	m = next.(model)
+	if want := 15 - exportRowsRow - exportChromeBelow - m.exportList.separatorLines(); m.exportList.maxRows != want {
+		t.Errorf("after shrinking: maxRows = %d, want %d", m.exportList.maxRows, want)
+	}
+	assertCursorDrawn(t, m.exportList, "after shrinking")
+	next, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 80})
+	m = next.(model)
+	if m.exportList.maxTop() != 0 || m.exportList.top != 0 {
+		t.Errorf("a pane tall enough for every destination still scrolls (top=%d, maxTop=%d)", m.exportList.top, m.exportList.maxTop())
+	}
+}
+
+// TestExportWindowRefitsOnTheWayBack: the folder browser and the host prompt
+// are stages of their own, so a resize while one is up does not reach the
+// picker's list. Coming back re-fits it — otherwise the picker would return
+// with the old pane's window, too tall for a pane that shrank.
+func TestExportWindowRefitsOnTheWayBack(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		open func(model) (tea.Model, tea.Cmd)
+	}{
+		{"host prompt", func(m model) (tea.Model, tea.Cmd) { return m.beginPeerAddr(peerAddrForExport) }},
+		{"folder browser", func(m model) (tea.Model, tea.Cmd) { return m.beginExportBrowse() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := tallExportPicker(t, 30, 40)
+			next, _ := tc.open(m)
+			m = next.(model)
+			if m.stage == stageExport {
+				t.Fatalf("opening the %s left the stage on the picker", tc.name)
+			}
+			next, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 15})
+			m = next.(model)
+			next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+			m = next.(model)
+			if m.stage != stageExport {
+				t.Fatalf("esc from the %s → stage %v, want stageExport", tc.name, m.stage)
+			}
+			if want := 15 - exportRowsRow - exportChromeBelow - m.exportList.separatorLines(); m.exportList.maxRows != want {
+				t.Errorf("back on the picker: maxRows = %d, want %d (fitted to the pane it returned to)", m.exportList.maxRows, want)
+			}
+		})
+	}
+}
+
+// TestBeginExportUnwindowedWithoutAHeight: before the first WindowSizeMsg
+// there is no pane to fit, so the picker opens unwindowed rather than with a
+// one-row window.
+func TestBeginExportUnwindowedWithoutAHeight(t *testing.T) {
+	m, _ := exportModel(t)
+	m.height = 0
+	next, _ := m.Update(pressKey("ctrl+o"))
+	if l := next.(model).exportList; l.maxRows != 0 {
+		t.Errorf("with no known height the picker should be unwindowed, got maxRows = %d", l.maxRows)
+	}
+}
+
+// TestWheelScrollsTheExportPicker: once windowed, the export picker takes the
+// wheel the way the import picker does — a row a notch, the query untouched,
+// the highlight dragged only when it would leave the screen, and nothing
+// exported by the scroll.
+func TestWheelScrollsTheExportPicker(t *testing.T) {
+	m := tallExportPicker(t, 30, 20)
+	m = wheelTo(m, 3, 10)
+	if m.exportList.top != 3 {
+		t.Errorf("three notches: top = %d, want 3", m.exportList.top)
+	}
+	assertCursorDrawn(t, m.exportList, "after the wheel")
+	if m.stage != stageExport {
+		t.Errorf("the wheel left the picker: stage %v", m.stage)
+	}
+	if m.exportList.input.Value() != "" {
+		t.Errorf("the wheel typed into the filter: %q", m.exportList.input.Value())
+	}
+	m = wheelTo(m, -3, 10)
+	if m.exportList.top != 0 {
+		t.Errorf("back up three: top = %d, want 0", m.exportList.top)
+	}
+}

@@ -18,10 +18,10 @@
 //
 // Which lists answer it: every one that keeps a scroll window — the backlog,
 // the Next List, the Batches page, the composer's two panes, the @ file picker,
-// the snippets picker, the drop picker, the spelling panel and the import
-// picker. The one list without a window (export) draws every row and leaves
-// the pane to clip them, so there is no window for a wheel to move; it takes
-// the wheel the way it always has, by ignoring it.
+// the snippets picker, the drop picker, the spelling panel, the import picker
+// and the export picker. The export picker was the last list without a window
+// (it drew every row and left the pane to clip them, so there was nothing for
+// a wheel to move); sizeExportWindow gave it one (N-093).
 package main
 
 import tea "charm.land/bubbletea/v2"
@@ -153,5 +153,15 @@ func (m model) wheelSpell(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 // the wheel moves which sources are in view, not which ones match.
 func (m model) wheelImport(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	m.importList.scrollBy(wheelRows(msg))
+	return m, nil
+}
+
+// wheelExport is the export picker (sizeExportWindow gives it the window). The
+// import picker's twin: nothing floats over it, the query box keeps the keys,
+// and the wheel moves which destinations are in view, not which one is chosen
+// — a click still does that, on the row under it (clickExport reads the
+// scrolled window through rowAtLine).
+func (m model) wheelExport(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
+	m.exportList.scrollBy(wheelRows(msg))
 	return m, nil
 }

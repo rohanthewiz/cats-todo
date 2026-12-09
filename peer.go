@@ -492,7 +492,7 @@ func (m model) updatePeerAddr(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.peerAddrFor == peerAddrForImport {
 			m.backToImport()
 		} else {
-			m.stage = stageExport
+			m.backToExport()
 		}
 		return m, textinput.Blink
 	case "enter":

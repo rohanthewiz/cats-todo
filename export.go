@@ -723,6 +723,7 @@ func (m model) startExportSubject(sub exportSubject) (tea.Model, tea.Cmd) {
 		m.peers)
 	m.exportList = newFuzzyList("Filter destinations…", exportItems(m.exportTargets))
 	m.stage = stageExport
+	m.sizeExportWindow()
 	// The picker opens with the machines it remembers and fills in the ones
 	// that answer — a discovery takes a beat, and a screen that waited for the
 	// network before drawing would feel broken on a laptop with none.
@@ -745,6 +746,11 @@ func (m model) applyPeers(found []peer) (tea.Model, tea.Cmd) {
 		m.exportList.setItems(exportItems(m.exportTargets))
 		m.exportList.input.SetValue(query)
 		m.exportList.filter()
+		// Every answering machine is a row more under a window sized for
+		// fewer (and the "Off this machine" heading's lines with them), so it
+		// is re-fitted before selectRef scrolls the highlight into view —
+		// the same order the import picker's branch keeps below.
+		m.sizeExportWindow()
 		m.exportList.selectRef(cursor)
 	case stageImport:
 		query := m.importList.input.Value()
@@ -1239,6 +1245,61 @@ func (m model) clickExport(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 // the drop picker's geometry exactly (targetRowsRow), since viewExport draws
 // the same chrome. TestExportRowsMatchWhatIsDrawn pins it to a real frame.
 const exportRowsRow = 4
+
+// exportChromeBelow is what viewExport spends under the rows: the blank before
+// the footer and the footer at its footerRowCap — the drop picker's budget
+// (targetChromeBelow), since it is the drop picker's chrome. Counted at the
+// cap rather than at this width's footer, so a pane that narrows into a
+// two-line footer cannot push the last destination off the bottom.
+const exportChromeBelow = 1 + footerRowCap
+
+// sizeExportWindow fits the export picker's scroll window to the pane: the
+// lines under exportRowsRow once exportChromeBelow is spent, less what the
+// section headings cost on top of one line per item (separatorLines — the
+// window counts items, the pane counts lines, and this picker has up to four
+// headings at two lines each). It is sizeImportWindow for this picker; the
+// arithmetic is the same because the frame is the same.
+//
+// Before this the picker had no window: every destination was drawn and the
+// pane clipped whatever ran past the bottom. A few open workspaces never
+// showed it, but cats workspaces + cdx recents + the other backlog + every
+// cats-todo peer on the network does, and then there was no ▾ count, the
+// arrow keys could walk the highlight out of sight, and the wheel had nothing
+// to move. (The folder browser the "Browse…" rows open is not this list: it
+// is the file picker's stage, windowed by filePicker.resize.)
+//
+// Where it is called, and why each:
+//
+//	startExportSubject  the picker's one constructor (ctrl+o on a prompt or
+//	                    on a selection)
+//	applyPeers          the beacon's answer lands while the picker is up and
+//	                    grows the list under an already-sized window
+//	applySizes          a resize while the picker is the stage
+//	backToExport        a return from the folder browser or the host prompt —
+//	                    a resize on either of those stages did not reach this
+//	                    list
+//
+// An unknown height (before the first WindowSizeMsg, and in tests that send
+// none) leaves the list unwindowed, as sizeTargetWindow does: with no pane to
+// fit there is nothing to clip either. The headings are counted from every
+// item, not the filtered ones, so a filter that drops them only leaves the
+// window a little conservative, never too tall.
+func (m *model) sizeExportWindow() {
+	if m.height <= 0 {
+		m.exportList.setMaxRows(0)
+		return
+	}
+	m.exportList.setMaxRows(max(m.height-exportRowsRow-exportChromeBelow-m.exportList.separatorLines(), 1))
+}
+
+// backToExport returns to the picker from a screen it opened (the folder
+// browser, the host prompt), re-fitting its window on the way: the pane may
+// have been resized while that screen was up, and applySizes fits only the
+// stage it finds. backToImport's twin.
+func (m *model) backToExport() {
+	m.stage = stageExport
+	m.sizeExportWindow()
+}
 
 // viewExport draws the picker: a heading naming what is being sent, the list
 // with its filter box, and a footer of keys.

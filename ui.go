@@ -926,6 +926,8 @@ func (m model) route(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.wheelSpell(msg)
 		case stageImport:
 			return m.wheelImport(msg)
+		case stageExport:
+			return m.wheelExport(msg)
 		}
 	case hoverTickMsg:
 		// The list's dwell timer, answered above the stage switch for the same
@@ -7603,6 +7605,10 @@ func (m *model) applySizes() {
 	// And the import picker's (sizeImportWindow).
 	if m.stage == stageImport {
 		m.sizeImportWindow()
+	}
+	// And the export picker's (sizeExportWindow).
+	if m.stage == stageExport {
+		m.sizeExportWindow()
 	}
 	w := m.width - 4
 	if w < 20 {
