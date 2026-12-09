@@ -1,5 +1,7 @@
 # Tests run against a throwaway config directory (N-088)
 
+Session: `b184e400-ad37-47b3-8df6-1f9f68894dad`
+
 ## Ask
 
 Do N-088 from `ai_docs/todo/next-list.md`: the shared test fixtures read the
@@ -43,6 +45,8 @@ real `~/.config/cats-todo/settings.json`. Point them at a temp
   change, and the file was left alone.
 - No README change: this changes only the test harness.
 - No release: nothing a user runs changed.
+- The fix and this doc were committed in `c0c5c76`. `/sw` added the
+  session id and pushed.
 
 ## Next
 
