@@ -75,18 +75,6 @@ Seeded 2026-09-24 by `/next-list seed` from the 15 session docs
   use the global backlog, consider remembering a decline per repo root,
   visibly (named in the header or the View panel).
 
-- **N-088** · raised `2026-1023-1156-soft-wrap-toggle` · value low
-  Tests read the real `~/.config/cats-todo/settings.json`: `newTestModel`
-  and `withForm` go through `newModel`, which loads preferences without a
-  temp config dir. With `softWrap` (or `spellcheck`) turned off in real use,
-  form tests would run against an unwrapped (or unchecked) editor and could
-  fail for reasons unrelated to the change under test. Since
-  `2026-1023-1405-prompt-list-soft-wrap` the same goes for `listSoftWrap`
-  turned on: `withTodo` and the other list fixtures would draw wrapped rows
-  and no hover cards. Point the shared
-  fixtures at a temp `CATS_TODO_CONFIG_DIR` (or build the model from
-  `defaultSettings()`).
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -298,6 +286,22 @@ declined.
   waits on Claude Code.
 
 ## Closed
+
+- **N-088** · closed 2026-12-09, `2026-1209-1417-tests-isolated-config` · raised `2026-1023-1156-soft-wrap-toggle`
+  — A package `TestMain` (testmain_test.go) points `CATS_TODO_CONFIG_DIR`
+  at a fresh temp dir before any test runs, so `newModel`'s
+  `loadSettings` finds no file and every fixture starts from
+  `defaultSettings()`. It is one process-wide override rather than a
+  defaults-built fixture because it also covers writes (a test toggling
+  alt+z or a View-panel row would `saveSettings` into the real file) and
+  the other `configBaseDir` readers: the spell user dictionary, the
+  prompt library and init. `t.Setenv` in `newModelInTemp` and
+  `TestConfigBaseDir` still overrides it per test. The premise held: with
+  `spellcheck`/`softWrap` off and `listSoftWrap`/`orderByPriority` on and
+  `showFrozen` off, 21 tests failed before the change (form click/selection,
+  hover cards, list window/rows). After it, `go test ./...` is green with
+  that file supplied through `CATS_TODO_CONFIG_DIR` or `XDG_CONFIG_HOME`,
+  and the file is left unwritten.
 
 - **N-093** · closed 2026-12-09, `2026-1209-1410-export-picker-window` · raised `2026-1024-1340-list-wheel-scroll`
   — The export picker is windowed: `sizeExportWindow` (export.go) fits

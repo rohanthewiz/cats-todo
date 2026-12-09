@@ -247,6 +247,10 @@ and the rest stay local.
   stage's `updateList/updateForm/updateConfirm/updateView…`. Helpers:
   `newTestModel()` (ui_test.go, no stores on disk), `newModelInTemp(t)` (model_test.go,
   real temp stores), `tempStore(t)` (store_test.go), `pressList`, `enterKey(mod)`.
+- `TestMain` (testmain_test.go) points `CATS_TODO_CONFIG_DIR` at an empty temp dir
+  for the whole run, so every fixture starts from `defaultSettings()`, and no test
+  reads or writes the real `settings.json`, word list or prompt library (N-088). A
+  test that needs its own config dir uses `t.Setenv(configDirEnvVar, …)`.
 - Feature = code + tests + README section + (usually) a session doc. Regression tests
   carry a comment saying what broke and why (see `TestWindowSizeMsgNeverPanics`).
 - `go test ./...` must be green before a commit; the repo's allowlist already permits
