@@ -55,13 +55,6 @@ Seeded 2026-09-24 by `/next-list seed` from the 15 session docs
 
 ## Open
 
-- **N-012** · raised `2026-0912-2234-carried-indent-and-release` · value low
-  Consider back-tagging the releases that have a `chore(release)` commit but
-  no tag: v0.14.0, v0.21.1, v0.30.0, v0.30.1 and v0.30.2 (checked
-  2026-09-24). Not asked for; raise it with the user before doing it. *Lapsed* in
-  `2026-0922-0943-info-annotation`.
-  **Needs the user**, as the item says (2026-09-27).
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -259,6 +252,11 @@ declined.
 - **N-009** · declined `2026-0912-2110-multi-caret-enter-paste-tab-indent` — A
   keyboard road *out of* the prompt field. The user chose `tab`/`shift+tab`
   as indent/outdent there, with a click as the way out.
+- **N-012** · declined 2026-12-09 · raised `2026-0912-2234-carried-indent-and-release`
+  — Back-tagging the releases that have a `chore(release)` commit but no
+  tag (v0.14.0, v0.21.1, v0.30.0, v0.30.1, v0.30.2). The user marked it
+  will-not-do: those releases stay untagged. Every release from here on is
+  tagged, as the release rule in the cats-todo-dev skill requires.
 - **N-015** · declined `2026-0913-1813-done-stamp-v0.31.0` — Preserving
   `doneAt` when a binary older than v0.31.0 saves a backlog. It drops the
   key, the same accepted limitation as `images`/`schedule`. Nothing to fix,
