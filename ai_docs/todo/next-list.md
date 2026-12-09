@@ -62,11 +62,6 @@ Seeded 2026-09-24 by `/next-list seed` from the 15 session docs
   `2026-0922-0943-info-annotation`.
   **Needs the user**, as the item says (2026-09-27).
 
-- **N-078** · raised `2026-0927-2023-batch-drop-confirm-dialog` · value low
-  Release the drop dialog as v0.43.0 (minor: a new dialog). Bump both
-  version files, commit `chore(release): v0.43.0`, tag it, and push the
-  code and the tag. Best done after N-077.
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -278,6 +273,12 @@ declined.
   waits on Claude Code.
 
 ## Closed
+
+- **N-078** · closed 2026-12-09 · raised `2026-0927-2023-batch-drop-confirm-dialog`
+  — Already done: the drop dialog (`35bc69c`, ▶ Drop now asks first) went
+  out in v0.43.0, and every release since carries it. The item was never
+  closed when that release was cut. Closed on 2026-12-09 while cutting
+  v0.50.0. N-077 (the live check of the dialog) stays in Validate.
 
 - **N-081** · closed 2026-12-09, `2026-1209-1427-backlog-offer-remembered-decline` · raised `2026-1002-1322-backlog-search-repo-boundary`
   — The offer gained a third answer, `d don't ask again in <repo>`. It
