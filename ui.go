@@ -275,6 +275,15 @@ type model struct {
 	// loud rather than swallowing (the same report toggleSpell makes).
 	viewOptsCursor int
 	viewOptsNote   string
+	// offerRoot is the project root this launch found without a backlog — the
+	// root the create-backlog offer is about — and "" once it has one (y on
+	// the offer) or when the offer never applied (a backlog exists, --global,
+	// no project). offerOff is whether settings.json says not to ask there.
+	// Both are kept on the model so the header tag and the View panel's
+	// offer row can be drawn without a file read per frame; the file stays
+	// the truth, and every write goes through saveOfferOff.
+	offerRoot string
+	offerOff  bool
 	// Action bar. actionFocus says whether tab has walked the focus out of the
 	// query box and onto a button; actionIdx is which one. Focus is a bool
 	// rather than a -1 sentinel in actionIdx so the zero-value model starts
@@ -4746,6 +4755,15 @@ func (m model) updateConfirm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.backToList()
 		return m, nil
+	case "d", "D":
+		// The create-backlog offer's third answer: no, and stop asking in this
+		// repo. Every other confirm has nothing to remember, so the key means
+		// nothing there.
+		if m.confirmKind == confirmCreateBacklog {
+			m.declineProjectBacklogForGood()
+			m.backToList()
+		}
+		return m, nil
 	}
 	return m, nil
 }
@@ -5989,7 +6007,7 @@ func (m model) headerLayout() headerLayout {
 	// m.width is 0 until the first WindowSizeMsg lands; with nothing to budget
 	// against, show everything rather than guess.
 	if m.width <= 0 {
-		hl.note = m.scopeNote(-1) + m.markedNote() + m.hiddenNote()
+		hl.note = m.scopeNote(-1) + m.offerOffNote() + m.markedNote() + m.hiddenNote()
 		return hl
 	}
 
@@ -6013,7 +6031,13 @@ func (m model) headerLayout() headerLayout {
 	// strings survives instead of on the query box, which is what the user is
 	// typing into. The selection leads because the ✓ column is on screen saying
 	// the same thing, and a count beside it reads as its total.
-	hidden := m.markedNote() + m.hiddenNote()
+	//
+	// The offer-off tag rides in the same tail, ahead of the other two: it is
+	// a fact about which backlog is on screen (why this repo shows the global
+	// one), so it reads next to the scope note it qualifies. It concedes with
+	// them rather than holding out like the core: the View panel's offer row
+	// says the same thing at any width.
+	hidden := m.offerOffNote() + m.markedNote() + m.hiddenNote()
 	// The core is the note's must-keep part — project name and which backlogs
 	// are live, no ws tag. The ws label concedes on its own inside scopeNote
 	// (it only ever gets the room the core leaves over), so the ladder here
@@ -6192,6 +6216,13 @@ func (m model) viewList() string {
 	empty := "No prompts yet — press enter to add one."
 	if !m.project.available() && !m.global.available() {
 		empty = "No backlog here — this pane is not in a project. Relaunch from a project directory, or with --global."
+		// A --project launch that declined the offer *is* in a project; the
+		// generic words would send the user looking for a directory problem
+		// that is not there.
+		if m.offerRoot != "" {
+			empty = "No backlog here — " + firstNonEmpty(baseName(m.offerRoot), "this project") +
+				" has none, and the offer to create one was declined. `cats-todo init` creates it, or relaunch with --global."
+		}
 	}
 	b.WriteString(m.list.rowsView(empty, m.width))
 
@@ -7692,8 +7723,25 @@ const (
 	viewRowPriority   = iota // draw the list critical-first instead of by hand
 	viewRowShowFrozen        // draw the ❄ prompts at all
 	viewRowAutosave          // how long the editor waits before writing itself
+	// viewRowOffer is drawn only when this launch's project has no backlog
+	// (m.offerRoot): it is about that one repo, and a row for a question that
+	// is never asked would be a switch with nothing behind it. Kept last so
+	// the rows above it keep their indices — and their click rows — whether
+	// it is drawn or not. See viewOptsRows.
+	viewRowOffer // ask at launch to create this repo's backlog
 	viewRowCount
 )
+
+// viewOptsRows is how many of the panel's rows are drawn this launch: all of
+// them when the backlog offer applies, every row but the last otherwise. The
+// cursor, the click test and the draw loop all count to this, never to
+// viewRowCount, so the hidden row cannot be landed on.
+func (m model) viewOptsRows() int {
+	if m.offerRoot == "" {
+		return viewRowOffer
+	}
+	return viewRowCount
+}
 
 // autosavePresets are the delays the autosave row steps through, off first.
 // The row is a stepper rather than a text field because every useful value is
@@ -7763,6 +7811,9 @@ var viewRowLabels = [viewRowCount]struct{ label, note string }{
 	viewRowPriority:   {"Priority order", "critical first inside each group — dragging and ctrl+↑/↓ are off while it is on"},
 	viewRowShowFrozen: {"Frozen prompts", "the ❄ rows — work decided against, kept on the record"},
 	viewRowAutosave:   {"Autosave", "how long the editor waits to write an unsaved edit"},
+	// The offer row's note names the repo, so it is built in viewViewOpts
+	// (offerRowNote); this one is only its fallback.
+	viewRowOffer: {"Backlog offer", "ask at launch to create this repo's backlog"},
 }
 
 // beginViewOpts opens the panel. Unlike every other panel reachable from the
@@ -7797,10 +7848,11 @@ func (m model) updateViewOpts(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.backToList()
 		return m, nil
 	case "up", "ctrl+p", "shift+tab":
-		m.viewOptsCursor = (m.viewOptsCursor - 1 + viewRowCount) % viewRowCount
+		n := m.viewOptsRows()
+		m.viewOptsCursor = (m.viewOptsCursor - 1 + n) % n
 		return m, nil
 	case "down", "ctrl+n", "tab":
-		m.viewOptsCursor = (m.viewOptsCursor + 1) % viewRowCount
+		m.viewOptsCursor = (m.viewOptsCursor + 1) % m.viewOptsRows()
 		return m, nil
 	case "left":
 		// On a switch either arrow flips it. On the autosave stepper ← is the
@@ -7855,6 +7907,8 @@ func (m model) toggleViewOptsRow(row int) (tea.Model, tea.Cmd) {
 		// Handled apart from the switches: nothing about the list changes, so
 		// there is no rebuild and no highlight to re-park.
 		return m.setViewAutosave(stepAutosave(m.autosaveEvery, +1))
+	case viewRowOffer:
+		return m.toggleBacklogOffer()
 	case viewRowPriority:
 		m.orderByPriority = !m.orderByPriority
 	case viewRowShowFrozen:
@@ -7882,7 +7936,7 @@ func (m model) toggleViewOptsRow(row int) (tea.Model, tea.Cmd) {
 // and the keyboard never act from two different places.
 func (m model) clickViewOpts(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	row := msg.Y - viewOptsRowsRow
-	if row < 0 || row >= viewRowCount {
+	if row < 0 || row >= m.viewOptsRows() {
 		return m, nil
 	}
 	m.viewOptsCursor = row
@@ -7894,7 +7948,44 @@ func (m model) viewOptsOn(row int) bool {
 	if row == viewRowShowFrozen {
 		return m.showFrozen
 	}
+	if row == viewRowOffer {
+		return !m.offerOff
+	}
 	return m.orderByPriority
+}
+
+// toggleBacklogOffer flips the backlog offer row: off remembers this repo's
+// root in settings.json so later launches do not ask, on forgets it.
+//
+// Nothing changes on screen in this launch beyond the header tag: the offer
+// was already answered (or skipped) on the way in, and turning it on does not
+// re-open it, because a switch that threw a dialog at the user would be the
+// only row here with a side effect. The row's note says when it takes effect.
+//
+// Unlike the list's switches, a failed write is undone here rather than kept
+// for the run: this row's whole effect is the file, so a value that did not
+// reach it would be the panel showing a state that does not exist.
+func (m model) toggleBacklogOffer() (tea.Model, tea.Cmd) {
+	m.viewOptsNote = ""
+	if err := saveOfferOff(m.offerRoot, !m.offerOff); err != nil {
+		m.viewOptsNote = "not saved: " + err.Error()
+		return m, nil
+	}
+	m.offerOff = !m.offerOff
+	// The header tag is part of the note headerLayout budgets the query box
+	// against; re-fit the box so the line still fits the pane.
+	m.sizeSearchInput()
+	return m, nil
+}
+
+// offerRowNote is the backlog offer row's note. It names the repo, since the
+// switch is per repo and the panel otherwise reads as global preferences.
+func (m model) offerRowNote() string {
+	name := firstNonEmpty(baseName(m.offerRoot), "this project")
+	if m.offerOff {
+		return "not asking to create a backlog in " + name + " — on asks again next launch"
+	}
+	return "asks at launch to create " + name + "'s backlog — off stops asking for this repo"
 }
 
 // viewOptsValue is the value column. "on"/"off" rather than the session
@@ -7921,7 +8012,7 @@ func (m model) viewViewOpts() string {
 	b.WriteString("\n\n")
 
 	const labelWidth = 16
-	for row := range viewRowCount {
+	for row := range m.viewOptsRows() {
 		// Built a row at a time so the note can be measured against what is
 		// already on the line and dropped rather than wrapped: these rows are a
 		// table, and one row wrapping puts every row below it a line off from
@@ -7954,6 +8045,9 @@ func (m model) viewViewOpts() string {
 		if row == viewRowAutosave && m.autosaveEvery <= 0 {
 			note = "the editor writes only on ✔ Save"
 		}
+		if row == viewRowOffer {
+			note = m.offerRowNote()
+		}
 		if note != "" {
 			line.WriteString(descStyle.Render(m.fitToPane(note, indentWidth+labelWidth+5)))
 		}
@@ -7973,7 +8067,7 @@ func (m model) viewViewOpts() string {
 	})))
 	b.WriteString("\n")
 	b.WriteString(footerStyle.Render(m.fitFooter([]string{
-		"a prompt's own priority is set in its editor (ctrl+r)", "all three are remembered between launches",
+		"a prompt's own priority is set in its editor (ctrl+r)", "every row is remembered between launches",
 	})))
 	return b.String()
 }

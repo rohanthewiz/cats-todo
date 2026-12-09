@@ -39,14 +39,23 @@ No backlog in app
 
   Create ~/work/app/.cats-todo/todos.json?
 
-y create · n / esc continue with the global backlog
+y create · n / esc continue with the global backlog · d don't ask again in app
 ```
 
 `y` (or enter) creates an empty backlog there. `n`/`esc` creates nothing and
 shows the global backlog only for this launch (on a `--project` launch, no
 backlog at all), so a later save cannot create the directory behind your back.
-The answer is not remembered, because a remembered "no" would be one more hidden
-thing deciding which backlog is on screen. `add` can't stop to ask, since its
+That answer is not remembered, because a remembered "no" would be one more
+thing deciding which backlog is on screen. The question is cheap to answer
+once, but not on every launch in a repo that only ever uses the global
+backlog. For that repo there is `d`, which declines the same way and also
+records the repo root in `settings.json` (`backlogOfferOff`), so later
+launches there skip the question. A remembered "no" is never hidden. The
+status line says the offer was skipped. The header carries a
+`· backlog offer off` tag (`global only · backlog offer off`). The View panel
+(`ctrl+l`) gains a **Backlog offer** row naming the repo, and turning that row
+back on brings the question back at the next launch. `cats-todo init`
+creates the backlog and forgets the "no". `add` can't stop to ask, since its
 prompt often comes on stdin. It goes ahead, because you did ask it to save a
 prompt here, and says on a second line that it started a new backlog.
 
@@ -789,10 +798,13 @@ View  how the list is drawn, the editor's autosave — kept between launches
   Autosave        45s  how long the editor waits to write an unsaved edit
 ```
 
-`←`/`→` or `space` flips the switch under the cursor, and all three rows are
+`←`/`→` or `space` flips the switch under the cursor, and every row is
 remembered between launches. The third row, **Autosave**, is a stepper rather
 than a switch; see [the editor's autosave](#autosave) below for what it
-controls. **Priority order** lifts the critical prompts to the
+controls. In a project that has no backlog yet, a fourth row appears:
+**Backlog offer**. It holds the `d` answer to the launch-time create-backlog
+offer (described near the top of this README) for that one repo, which is why
+it is drawn only there. **Priority order** lifts the critical prompts to the
 top of each group, then the high ones, keeping the hand-set order among prompts
 of equal level — it
 is a lens over the file and never a rewrite of it, so turning it off gives back

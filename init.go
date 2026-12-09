@@ -173,6 +173,13 @@ func initProject(root string, env initEnv) error {
 	for _, t := range replaced {
 		fresh.removeImages(t.ID)
 	}
+	// A backlog now exists, so a remembered "don't ask" for this root (d on
+	// the manager's create-backlog offer — see backlogoffer.go) has nothing
+	// left to say. Cleared so that if the backlog is ever removed again, the
+	// next launch asks rather than quietly carrying a decision from before the
+	// backlog existed. A failed write is not worth failing init over: the stale
+	// entry only matters in that rare case, and the header names it when it does.
+	_ = saveOfferOff(root, false)
 	fmt.Fprintf(env.out, "created %s — this project's backlog\n", path)
 	fmt.Fprintf(env.out, "it is committed with the repo, so `git add %s` when you are ready\n", projectConfigDirName)
 	return nil

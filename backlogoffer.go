@@ -11,16 +11,26 @@
 //	                     │
 //	                     no
 //	                     ▼
+//	        root in settings.json's backlogOfferOff? ── yes ─▶ declined quietly:
+//	                     │                                     header tag, status line
+//	                     no
+//	                     ▼
 //	          "No backlog in <name>" confirm
-//	             │ y / enter          │ n / esc
-//	             ▼                    ▼
-//	   create .cats-todo/todos.json   project store made unavailable:
-//	   list shows it (empty)          global only (or "no backlog here"
-//	                                  on a --project launch)
+//	             │ y / enter          │ n / esc               │ d
+//	             ▼                    ▼                       ▼
+//	   create .cats-todo/todos.json   project store made      as n, and the root
+//	   list shows it (empty)          unavailable: global     joins backlogOfferOff
+//	                                  only (or "no backlog
+//	                                  here" on --project)
 //
-// Declining is per launch, not remembered: the question is cheap to answer and
-// a remembered "no" would be one more hidden piece of state deciding which
-// backlog is on screen — the exact confusion this change removes.
+// n is per launch: the question is cheap to answer, and a remembered "no" is one
+// more piece of state deciding which backlog is on screen — the confusion the
+// repo boundary exists to remove. d is for the repo where the question is no
+// longer cheap because it comes every launch (one that only ever uses the global
+// backlog). It is remembered per repo root, and it is never hidden: while it
+// holds, the header carries a "backlog offer off" tag and the View panel
+// (ctrl+l) has a row naming the repo, which is also where it is turned back on.
+// Creating the backlog (`cats-todo init`) clears it.
 
 package main
 
@@ -39,11 +49,25 @@ import (
 // A --global launch never asks: it has no project store to create. Neither does
 // a launch with no project at all (the filesystem root), whose store is
 // already unavailable.
+//
+// A root whose offer was turned off (d, or the View panel) is declined without
+// asking — the same unavailable project store n leaves — and the status line
+// says so on the way in, since this is the one launch-time decision the
+// manager makes on the user's behalf.
 func (m model) offerCreateBacklog() model {
 	if m.ctx.Scope == launchGlobalOnly || !m.project.available() {
 		return m
 	}
-	if !projectBacklogMissing(backlogRoot(m.project)) {
+	root := backlogRoot(m.project)
+	if !projectBacklogMissing(root) {
+		return m
+	}
+	m.offerRoot = root
+	if loadSettings().offerIsOff(root) {
+		m.offerOff = true
+		m.declineProjectBacklog()
+		m.setStatus(fmt.Sprintf("no backlog in %s — not asking here (ctrl+l turns the offer back on, `cats-todo init` creates one)",
+			firstNonEmpty(baseName(root), "this project")), false)
 		return m
 	}
 	m.confirmKind = confirmCreateBacklog
@@ -66,6 +90,10 @@ func (m *model) createProjectBacklog() {
 		m.setStatus("could not create the backlog: "+err.Error(), true)
 		return
 	}
+	// The offer no longer applies: the header tag and the View panel's row go
+	// with it. Nothing to clear in settings.json — a root whose offer was off
+	// is never asked, so a y here means it was on.
+	m.offerRoot, m.offerOff = "", false
 	m.setStatus(fmt.Sprintf("created %s — commit it with `git add %s` when you are ready",
 		shortenHome(m.project.path), projectConfigDirName), false)
 }
@@ -85,6 +113,34 @@ func (m *model) declineProjectBacklog() {
 	}
 	m.setStatus(fmt.Sprintf("no backlog in %s — showing the global backlog only (`cats-todo init` creates one)",
 		baseName(root)), false)
+}
+
+// declineProjectBacklogForGood answers the offer with d: decline as n does,
+// and remember the root in settings.json so later launches do not ask. A
+// failed write still declines — the user said no, and that much holds for this
+// launch — but the status says the memory of it did not stick, rather than
+// letting the next launch's question look like the key was ignored.
+func (m *model) declineProjectBacklogForGood() {
+	root := m.offerRoot
+	m.declineProjectBacklog()
+	if err := saveOfferOff(root, true); err != nil {
+		m.setStatus("declined for this launch, but not remembered: "+err.Error(), true)
+		return
+	}
+	m.offerOff = true
+	m.setStatus(fmt.Sprintf("won't ask again in %s — the View panel (ctrl+l) turns the offer back on",
+		firstNonEmpty(baseName(root), "this project")), false)
+}
+
+// offerOffNote is the header's " · backlog offer off" tag, drawn while this
+// launch's root is on the remembered list. It is what keeps the remembered
+// "no" from being hidden state: a repo showing the global backlog says why on
+// every frame, and ctrl+l (named in the footer) is where it is undone.
+func (m model) offerOffNote() string {
+	if m.offerRoot == "" || !m.offerOff {
+		return ""
+	}
+	return " · backlog offer off"
 }
 
 // viewCreateBacklog draws the offer. It names the full path it would create, so
@@ -109,7 +165,17 @@ func (m model) viewCreateBacklog() string {
 	if !m.global.available() {
 		decline = "continue without a backlog"
 	}
-	b.WriteString(footerStyle.Render("y create · n / esc " + decline))
+	// The third answer names the repo it is remembered for, so it reads as the
+	// per-repo choice it is rather than a global "never ask". Laid out by
+	// footerRows, which wraps to a second line before conceding a segment:
+	// nothing on this screen is hit-tested, and an answer that silently fell
+	// off a narrow pane would be a key the user is never told about.
+	rows := m.footerRows([]string{"y create", "n / esc " + decline,
+		"d don't ask again in " + firstNonEmpty(baseName(root), "this project")})
+	for i, row := range rows {
+		rows[i] = footerStyle.Render(row)
+	}
+	b.WriteString(strings.Join(rows, "\n"))
 	return b.String()
 }
 

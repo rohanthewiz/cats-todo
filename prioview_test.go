@@ -378,18 +378,29 @@ func TestShowFrozenHidesOnlyFrozen(t *testing.T) {
 // TestViewOptsRowsMatchWhatIsDrawn pins viewOptsRowsRow against the panel it
 // aims clicks at. The hit test cannot re-measure the frame, so a line gained
 // above the rows would send every click one row off.
+//
+// Checked in both of the panel's shapes: without the backlog offer row (the
+// usual launch) and with it (a project with no backlog — N-081), since that
+// row is drawn only sometimes and must not shift the ones above it.
 func TestViewOptsRowsMatchWhatIsDrawn(t *testing.T) {
-	m := prioModel(t, Todo{ID: "a", Title: "a", Prompt: "p"})
-	mm, _ := m.beginViewOpts()
-	m = mm.(model)
-	lines := strings.Split(m.viewViewOpts(), "\n")
-	for row := range viewRowCount {
-		y := viewOptsRowsRow + row
-		if y >= len(lines) {
-			t.Fatalf("row %d is drawn at line %d, past the end of the panel", row, y)
+	for _, offerRoot := range []string{"", "/work/app"} {
+		m := prioModel(t, Todo{ID: "a", Title: "a", Prompt: "p"})
+		m.offerRoot = offerRoot
+		mm, _ := m.beginViewOpts()
+		m = mm.(model)
+		lines := strings.Split(m.viewViewOpts(), "\n")
+		for row := range m.viewOptsRows() {
+			y := viewOptsRowsRow + row
+			if y >= len(lines) {
+				t.Fatalf("offerRoot %q: row %d is drawn at line %d, past the end of the panel", offerRoot, row, y)
+			}
+			if !strings.Contains(lines[y], viewRowLabels[row].label) {
+				t.Errorf("offerRoot %q: line %d = %q, want the %q row", offerRoot, y, lines[y], viewRowLabels[row].label)
+			}
 		}
-		if !strings.Contains(lines[y], viewRowLabels[row].label) {
-			t.Errorf("line %d = %q, want the %q row", y, lines[y], viewRowLabels[row].label)
+		drawn := strings.Contains(m.viewViewOpts(), viewRowLabels[viewRowOffer].label)
+		if drawn != (offerRoot != "") {
+			t.Errorf("offerRoot %q: backlog offer row drawn = %v", offerRoot, drawn)
 		}
 	}
 }

@@ -67,14 +67,6 @@ Seeded 2026-09-24 by `/next-list seed` from the 15 session docs
   version files, commit `chore(release): v0.43.0`, tag it, and push the
   code and the tag. Best done after N-077.
 
-- **N-081** · raised `2026-1002-1322-backlog-search-repo-boundary` · value low
-  The manager's create-backlog offer is asked on every launch in a project
-  that has none, because a "no" is deliberately not remembered (a hidden
-  remembered answer would be one more thing deciding which backlog is on
-  screen). If the repeated ask becomes a nuisance in repos that only ever
-  use the global backlog, consider remembering a decline per repo root,
-  visibly (named in the header or the View panel).
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -286,6 +278,15 @@ declined.
   waits on Claude Code.
 
 ## Closed
+
+- **N-081** · closed 2026-12-09, `2026-1209-1427-backlog-offer-remembered-decline` · raised `2026-1002-1322-backlog-search-repo-boundary`
+  — The offer gained a third answer, `d don't ask again in <repo>`. It
+  declines as `n` does and records the repo root in settings.json
+  (`backlogOfferOff`). Later launches there skip the question. `n` stays a
+  per-launch answer. The remembered "no" is visible in three places: the
+  launch status line, a `· backlog offer off` header tag, and a **Backlog
+  offer** row in the View panel, drawn only in a project with no backlog,
+  which also turns the offer back on. `cats-todo init` clears the entry.
 
 - **N-088** · closed 2026-12-09, `2026-1209-1417-tests-isolated-config` · raised `2026-1023-1156-soft-wrap-toggle`
   — A package `TestMain` (testmain_test.go) points `CATS_TODO_CONFIG_DIR`

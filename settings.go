@@ -97,6 +97,14 @@ type settings struct {
 	// of long prompts is a different read from a list of one-paragraph items,
 	// and the two pages are scanned for different things.
 	listSoftWrap bool
+	// offerOff is the repo roots whose launch-time create-backlog offer the
+	// user has asked not to see again (`d` on the offer — see backlogoffer.go).
+	// Cleaned absolute paths, in the order they were added. A list of roots
+	// rather than a flag because the nuisance is per repo: a repo that only
+	// ever uses the global backlog is a fact about that repo, and a blanket
+	// "never ask" would also silence the offer in the next fresh clone that
+	// does want one.
+	offerOff []string
 }
 
 // settingsPeer is one remembered machine.
@@ -142,6 +150,9 @@ type settingsFile struct {
 	SoftWrap         *bool `json:"softWrap,omitempty"`
 	NextListSoftWrap *bool `json:"nextListSoftWrap,omitempty"`
 	ListSoftWrap     *bool `json:"listSoftWrap,omitempty"`
+	// BacklogOfferOff is offerOff. Not a pointer: an empty list and a missing
+	// key mean the same thing — every repo is asked.
+	BacklogOfferOff []string `json:"backlogOfferOff,omitempty"`
 }
 
 // settingsPath is where the file lives, or "" when the config directory
@@ -208,6 +219,7 @@ func loadSettings() settings {
 	if f.ListSoftWrap != nil {
 		s.listSoftWrap = *f.ListSoftWrap
 	}
+	s.offerOff = f.BacklogOfferOff
 	return s
 }
 
@@ -237,6 +249,7 @@ func (s settings) save() error {
 		SoftWrap:         &s.softWrap,
 		NextListSoftWrap: &s.nextSoftWrap,
 		ListSoftWrap:     &s.listSoftWrap,
+		BacklogOfferOff:  s.offerOff,
 	}
 	// Written only when it is not the default, so a settings file belonging to
 	// someone who has never run `serve` says nothing about peers at all.
@@ -258,6 +271,58 @@ func (s settings) save() error {
 		return err
 	}
 	return nil
+}
+
+// offerIsOff reports whether root's create-backlog offer has been turned off.
+// Compared on cleaned paths, so a hand-edited entry with a trailing slash still
+// matches the root the walk produced.
+func (s settings) offerIsOff(root string) bool {
+	if root == "" {
+		return false
+	}
+	root = filepath.Clean(root)
+	for _, r := range s.offerOff {
+		if filepath.Clean(r) == root {
+			return true
+		}
+	}
+	return false
+}
+
+// setOfferOff adds root to (off) or removes it from (on) the list, and
+// reports whether that changed anything — so callers that only tidy (a
+// backlog created, `init`) can skip the write when there was nothing to tidy.
+// The list is rebuilt rather than edited in place: the settings value was
+// loaded fresh by the caller, but its slice may still share an array with
+// another copy.
+func (s *settings) setOfferOff(root string, off bool) bool {
+	if root == "" || s.offerIsOff(root) == off {
+		return false
+	}
+	root = filepath.Clean(root)
+	var kept []string
+	for _, r := range s.offerOff {
+		if filepath.Clean(r) != root {
+			kept = append(kept, r)
+		}
+	}
+	if off {
+		kept = append(kept, root)
+	}
+	s.offerOff = kept
+	return true
+}
+
+// saveOfferOff is setOfferOff as a load-modify-write of settings.json, the
+// shape every other preference write uses (see saveViewPrefs), so it cannot
+// blank a preference another pane wrote since this one launched. A no-op
+// change writes nothing.
+func saveOfferOff(root string, off bool) error {
+	s := loadSettings()
+	if !s.setOfferOff(root, off) {
+		return nil
+	}
+	return s.save()
 }
 
 // autosaveFromSeconds turns the file's autosaveSeconds into a delay.
