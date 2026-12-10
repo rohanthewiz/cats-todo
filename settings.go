@@ -46,7 +46,7 @@ type settings struct {
 	// off. It is a setting because the right number depends on the person: a
 	// shorter wait loses less to a crash, and a longer one writes todos.json
 	// less often, which matters when another pane is watching the file or when
-	// the project backlog is committed and shows up in `git status`.
+	// the project backlog has been committed and shows up in `git status`.
 	autosave time.Duration
 	// peerToken is the shared secret the LAN service demands on every request
 	// (see peer.go). Empty until the first `cats-todo serve`, which generates

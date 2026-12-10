@@ -35,6 +35,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
@@ -429,6 +430,14 @@ func (m model) applySpellFix(word string) (tea.Model, tea.Cmd) {
 // the one outcome nobody could explain — the underline would come back on a
 // word they watched the program accept.
 func (m model) addToDictionary(c spellChoice) (tea.Model, tea.Cmd) {
+	// The project's word list may be the first file in .cats-todo/, so the
+	// directory is made the way a backlog's is — kept out of git until shared.
+	if c.path == m.spellDictProjectPath() {
+		if err := makeBacklogDir(filepath.Dir(c.path), scopeProject); err != nil {
+			m.spellErr = "could not add “" + c.word + "”: " + err.Error()
+			return m, nil
+		}
+	}
 	if err := spell.AppendWord(c.path, c.word); err != nil {
 		m.spellErr = "could not add “" + c.word + "”: " + err.Error()
 		return m, nil

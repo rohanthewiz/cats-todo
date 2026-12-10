@@ -525,8 +525,8 @@ func TestExportAnnouncesOnlyANewBacklog(t *testing.T) {
 	if m.statusErr || !strings.HasPrefix(m.status, "copied → sibling · started a new backlog in "+shortenHome(sibling)) {
 		t.Errorf("first export status = %q (err=%v), want the copy and the new backlog named", m.status, m.statusErr)
 	}
-	if !strings.Contains(m.status, "git add "+projectConfigDirName) {
-		t.Errorf("first export status = %q, want the git hint", m.status)
+	if !strings.Contains(m.status, "kept out of git") {
+		t.Errorf("first export status = %q, want the git note", m.status)
 	}
 	if !isProjectBacklogDir(sibling) {
 		t.Fatal("the export did not create sibling's backlog")

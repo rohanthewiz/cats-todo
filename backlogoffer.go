@@ -4,7 +4,7 @@
 // repo with no .cats-todo of its own no longer borrows an unrelated one from
 // further up the tree. That leaves a state the manager has to say out loud: this
 // project has no backlog yet. Rather than conjure .cats-todo/ on the first save
-// — the file is meant to be committed (see init.go), so it should appear on
+// — it puts a directory in the user's repo (see init.go), so it should appear on
 // request, not as a side effect — the manager opens on a confirm:
 //
 //	launch ─▶ project root has .cats-todo? ── yes ─▶ list (as before)
@@ -94,8 +94,8 @@ func (m *model) createProjectBacklog() {
 	// with it. Nothing to clear in settings.json — a root whose offer was off
 	// is never asked, so a y here means it was on.
 	m.offerRoot, m.offerOff = "", false
-	m.setStatus(fmt.Sprintf("created %s — commit it with `git add %s` when you are ready",
-		shortenHome(m.project.path), projectConfigDirName), false)
+	m.setStatus(fmt.Sprintf("created %s — %s",
+		shortenHome(m.project.path), backlogGitNote(filepath.Dir(m.project.path))), false)
 }
 
 // declineProjectBacklog answers the offer with no: the project store becomes

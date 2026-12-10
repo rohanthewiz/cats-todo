@@ -1,10 +1,11 @@
 // init.go — `cats-todo init`: give a project its own backlog file, and the
 // one-time offer to do so when the plugin is first installed.
 //
-// A project backlog is committed with the repo (see README), which is what
-// makes init worth having as an explicit step rather than a side effect of the
-// first save: creating .cats-todo/todos.json adds a file to someone's version
-// control, and that should be a decision, not a surprise.
+// A project backlog lives inside the repo (see README), which is what makes
+// init worth having as an explicit step rather than a side effect of the first
+// save: creating .cats-todo/ puts a directory in someone's project, and that
+// should be a decision, not a surprise. It is created kept out of git (its own
+// .gitignore — see makeBacklogDir); sharing it is a second, deliberate step.
 //
 // It also makes init destructive in a way the rest of the tool never is —
 // re-initializing a project that already has a backlog would throw away
@@ -85,7 +86,7 @@ func initFromCLI(args []string) {
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: cats-todo init [-f]")
 		fmt.Fprintln(os.Stderr, "  creates .cats-todo/todos.json for the project that owns this directory")
-		fmt.Fprintln(os.Stderr, "  the backlog is committed with the repo, so it travels to everyone who clones it")
+		fmt.Fprintln(os.Stderr, "  the backlog is kept out of git; delete .cats-todo/.gitignore to commit and share it")
 		fs.PrintDefaults()
 	}
 	_ = fs.Parse(args) // ExitOnError: a bad flag prints usage and exits
@@ -181,7 +182,7 @@ func initProject(root string, env initEnv) error {
 	// entry only matters in that rare case, and the header names it when it does.
 	_ = saveOfferOff(root, false)
 	fmt.Fprintf(env.out, "created %s — this project's backlog\n", path)
-	fmt.Fprintf(env.out, "it is committed with the repo, so `git add %s` when you are ready\n", projectConfigDirName)
+	fmt.Fprintln(env.out, backlogGitNote(filepath.Dir(path)))
 	return nil
 }
 
@@ -308,10 +309,10 @@ func runInstallOffer(env initEnv) {
 
 	root := installOfferRoot()
 	if root == "" || !env.interactive {
-		fmt.Fprintf(env.out, "cats-todo: to keep a backlog with a project (committed with the repo), run:\n    cd <your project> && cats-todo init\n")
+		fmt.Fprintf(env.out, "cats-todo: to keep a backlog with a project, run:\n    cd <your project> && cats-todo init\n")
 		return
 	}
-	fmt.Fprintf(env.out, "cats-todo keeps a per-project backlog in %s/, committed with the repo.\n", projectConfigDirName)
+	fmt.Fprintf(env.out, "cats-todo keeps a per-project backlog in %s/ (kept out of git unless you share it).\n", projectConfigDirName)
 	ok, err := askYesNo(env, fmt.Sprintf("Initialize one for %s now? [y/N] ", baseName(root)))
 	if err != nil || !ok {
 		fmt.Fprintln(env.out, "skipped — run `cats-todo init` in any project to create one later")

@@ -47,7 +47,7 @@ type completion struct {
 // readable name, and -p/-g still work if you type them.
 var topLevelCompletions = []completion{
 	{"add", "quick-capture a prompt without opening the manager"},
-	{"init", "create this project's backlog (.cats-todo/, committed with the repo)"},
+	{"init", "create this project's backlog (.cats-todo/, kept out of git)"},
 	{"export", "write the backlog as a bundle, mail it, or send it to another machine"},
 	{"import", "read a bundle into a backlog"},
 	{"serve", "offer this machine's backlogs to the local network"},

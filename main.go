@@ -14,7 +14,7 @@
 //	                                  …plus the session options: --model, --effort,
 //	                                  --perm, --clear, --sess-load, --sess-use,
 //	                                  --ctx, --finish, --review, --release
-//	cats-todo init [-f]           create this project's backlog (committed with the repo)
+//	cats-todo init [-f]           create this project's backlog (kept out of git)
 //	cats-todo export [-g] …       write the backlog as a bundle, mail it, or send it to a machine
 //	cats-todo import <file|host>  read a bundle into a backlog
 //	cats-todo serve …             offer this machine's backlogs to the local network
@@ -85,7 +85,7 @@ func main() {
 			fmt.Println("  add -i / --image attaches an image (repeatable); it rides along when dropped")
 			fmt.Println("  add --model/--effort/--perm/--clear/--sess-load/--sess-use/--ctx/--finish/--review/--release")
 			fmt.Println("      record how the agent receiving the prompt should be set up (ctrl+r in the editor)")
-			fmt.Println("  init creates this project's backlog (.cats-todo/, committed with the repo)")
+			fmt.Println("  init creates this project's backlog (.cats-todo/, kept out of git until you share it)")
 			fmt.Println("  export [-g] [--all] [--out DIR] [--markdown] [--to HOST] [--mail]")
 			fmt.Println("      write the backlog as a bundle, mail it, or send it to a machine running `serve`")
 			fmt.Println("  import [-g] <file|directory|host>  read a bundle into a backlog")

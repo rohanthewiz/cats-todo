@@ -35,7 +35,7 @@ import (
 // composePrompt's byte-for-byte tests are what hold us to it.
 //
 // The string fields hold wire format, like scheduleKindPane: they are written to
-// todos.json, which is committed and shared, so the constants below are the
+// todos.json, which can be committed and shared, so the constants below are the
 // spelling and not just this binary's internal names.
 type SessionOpts struct {
 	Model      string   `json:"model,omitempty"`      // "sonnet" | "claude-opus-5" | ""
@@ -596,7 +596,7 @@ func sessCommandDirs() []string {
 // anywhere this machine's claude would find them.
 //
 // It only greys the context rows and adds a note. It deliberately does not block
-// a save: a backlog is committed and travels, so a prompt written on a machine
+// a save: a backlog can be committed and travel, so a prompt written on a machine
 // without the commands may well be dropped on one that has them, and refusing to
 // record the intent would make the manager wrong about a machine it cannot see.
 func sessSkillsAvailable() bool {

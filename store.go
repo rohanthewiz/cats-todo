@@ -248,13 +248,13 @@ func (t Todo) group() int {
 // work outstanding, and only the row itself needs to tell the two apart.
 func (t Todo) closed() bool { return t.Done || t.Frozen }
 
-// scope marks where a todo lives: with the project (committed in the repo) or in
+// scope marks where a todo lives: with the project (inside the repo) or in
 // the user's global backlog.
 type scope int
 
 const (
 	// scopeProject is a todo stored in <workDir>/.cats-todo/todos.json — it
-	// travels with the repo and is only visible when you launch from that project.
+	// stays with the repo and is only visible when you launch from that project.
 	scopeProject scope = iota
 	// scopeGlobal is a todo stored in the user's cats-todo config dir, visible
 	// from anywhere.
@@ -270,6 +270,53 @@ func (s scope) String() string {
 
 // projectConfigDirName is the directory a repo gets for its cats-todo config.
 const projectConfigDirName = ".cats-todo"
+
+// projectIgnoreName is the file that keeps a new project backlog out of git.
+// It lives inside .cats-todo/ and ignores everything there, itself included,
+// so creating a backlog leaves no trace in `git status` and never edits the
+// repo's own .gitignore. Deleting it is the whole of opting in to sharing.
+const projectIgnoreName = ".gitignore"
+
+// projectIgnoreBody is what that file says: the rule, and how to undo it, for
+// whoever finds it.
+const projectIgnoreBody = "# Written by cats-todo: this backlog stays out of git by default.\n" +
+	"# Delete this file to commit .cats-todo/ with the repo and share it.\n" +
+	"*\n"
+
+// makeBacklogDir creates the directory a backlog file lives in. A project's
+// .cats-todo/ is created private: when this call is the one that brings it
+// into being, it also writes projectIgnoreBody, so a backlog is personal
+// scratch unless someone decides to share it. A directory that already exists
+// is left as it is — a backlog that arrived with a clone, or one its owner
+// chose to commit, is not quietly ignored after the fact.
+func makeBacklogDir(dir string, sc scope) error {
+	if sc != scopeProject {
+		return os.MkdirAll(dir, 0o755)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, projectIgnoreName), []byte(projectIgnoreBody), 0o644)
+}
+
+// backlogIgnored reports whether the project backlog in dir (a .cats-todo
+// directory) is still kept out of git by cats-todo's own ignore file.
+func backlogIgnored(dir string) bool {
+	data, err := os.ReadFile(filepath.Join(dir, projectIgnoreName))
+	return err == nil && string(data) == projectIgnoreBody
+}
+
+// backlogGitNote is the clause every "created a backlog" message ends with:
+// how the new directory stands with git, and the one step that changes it.
+func backlogGitNote(dir string) string {
+	if backlogIgnored(dir) {
+		return "kept out of git — delete " + projectConfigDirName + "/" + projectIgnoreName + " to commit it with the repo"
+	}
+	return "`git add " + projectConfigDirName + "` to commit it with the repo"
+}
 
 // configDirEnvVar overrides the global-backlog config directory outright —
 // mostly for tests and for anyone who keeps their backlog somewhere synced.
@@ -353,7 +400,7 @@ func (s *store) save() error {
 		return nil
 	}
 	dir := filepath.Dir(s.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := makeBacklogDir(dir, s.scope); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(s.todos, "", "  ")

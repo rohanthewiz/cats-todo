@@ -320,7 +320,7 @@ func (bs *batchStore) save() error {
 		return errors.New("no backlog here to keep batches beside")
 	}
 	dir := filepath.Dir(bs.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := makeBacklogDir(dir, bs.scope); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(bs.batches, "", "  ")

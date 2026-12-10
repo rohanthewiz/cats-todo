@@ -1205,12 +1205,12 @@ func (m model) performExport(t exportTarget, move bool) (tea.Model, tea.Cmd) {
 }
 
 // startedBacklogNote is the status line's clause for an export that created a
-// project backlog where there was none: where it now is, and the git hint the
-// launch offer and `add` give, since .cats-todo is meant to be committed (see
-// init.go) and a fresh one is untracked until someone does.
+// project backlog where there was none: where it now is, and the git note the
+// launch offer and `add` give (backlogGitNote) — a fresh one is kept out of
+// git until someone chooses to share it.
 func startedBacklogNote(root string) string {
-	return fmt.Sprintf("started a new backlog in %s — `git add %s` when you are ready",
-		shortenHome(root), projectConfigDirName)
+	return fmt.Sprintf("started a new backlog in %s — %s",
+		shortenHome(root), backlogGitNote(filepath.Join(root, projectConfigDirName)))
 }
 
 // syncStores reloads whichever of the manager's stores shares a file with dst

@@ -224,8 +224,8 @@ func addFromCLI(args []string) {
 		fmt.Println("  ⚙ " + s)
 	}
 	if freshBacklog {
-		fmt.Printf("  ✚ no backlog here yet, so this started one: %s — `git add %s` when you are ready\n",
-			filepath.Dir(st.path), projectConfigDirName)
+		fmt.Printf("  ✚ no backlog here yet, so this started one: %s — %s\n",
+			filepath.Dir(st.path), backlogGitNote(filepath.Dir(st.path)))
 	}
 }
 

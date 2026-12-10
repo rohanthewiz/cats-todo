@@ -1127,3 +1127,55 @@ func TestAddAfter(t *testing.T) {
 		t.Errorf("disk order = %q, want %q", got, want)
 	}
 }
+
+// TestNewProjectBacklogIsKeptOutOfGit: a project's .cats-todo/ is personal by
+// default. The save that creates it also writes its own .gitignore (which
+// ignores everything, itself included), so a fresh backlog never shows up in
+// `git status` — the install offer used to say it was "committed with the
+// repo", and nobody had chosen that.
+func TestNewProjectBacklogIsKeptOutOfGit(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, projectConfigDirName)
+	s := &store{scope: scopeProject, path: projectTodosPath(root), todos: []Todo{}}
+	if err := s.save(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, projectIgnoreName))
+	if err != nil || string(data) != projectIgnoreBody {
+		t.Fatalf("new backlog's .gitignore = %q (%v), want projectIgnoreBody", data, err)
+	}
+	if !backlogIgnored(dir) || !strings.Contains(backlogGitNote(dir), "kept out of git") {
+		t.Errorf("backlogGitNote = %q, want the kept-out note", backlogGitNote(dir))
+	}
+
+	// Sharing is deleting the file; later saves must not put it back.
+	if err := os.Remove(filepath.Join(dir, projectIgnoreName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, projectIgnoreName)); !os.IsNotExist(err) {
+		t.Errorf("a save re-created the deleted .gitignore (%v)", err)
+	}
+	if !strings.Contains(backlogGitNote(dir), "git add") {
+		t.Errorf("backlogGitNote = %q, want the git add hint once shared", backlogGitNote(dir))
+	}
+}
+
+// TestExistingProjectDirIsNotIgnoredAfterTheFact: a .cats-todo/ that already
+// exists — one that arrived with a clone, say — gets no .gitignore from a save.
+func TestExistingProjectDirIsNotIgnoredAfterTheFact(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, projectConfigDirName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := &store{scope: scopeProject, path: projectTodosPath(root), todos: []Todo{}}
+	if err := s.save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, projectIgnoreName)); !os.IsNotExist(err) {
+		t.Errorf("a save into an existing .cats-todo wrote a .gitignore (%v)", err)
+	}
+}

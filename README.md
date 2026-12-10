@@ -2,8 +2,8 @@
 
 `cats-todo` (ported from [herdr-todo](https://github.com/rohanthewiz/herdr-todo))
 is a TUI prompt-backlog manager for [cats](https://github.com/rohanthewiz/cats):
-save prompts of future work per-project (`.cats-todo/todos.json`, committed with
-the repo) or globally (`~/.config/cats-todo/`), then *drop* one into a Claude
+save prompts of future work per-project (`.cats-todo/todos.json`, kept out of
+git unless you choose to share it) or globally (`~/.config/cats-todo/`), then *drop* one into a Claude
 Code session — an existing agent pane (the picker lists every detected agent
 pane with its state and location) or a fresh tab that launches the agent first.
 
@@ -2766,8 +2766,8 @@ the next form you open uses it. You can also set `autosaveSeconds` in
 ```
 
 A shorter wait loses less to a crash. A longer one writes `todos.json` less
-often, which matters when another pane is watching the file, or when the
-project backlog is committed and every write shows up in `git status`. `0` turns
+often, which matters when another pane is watching the file, or when you have
+committed the project backlog and every write shows up in `git status`. `0` turns
 autosave off. Anything from 1 to 4 is raised to 5 seconds, because each
 autosave rewrites the whole backlog and doing that every second while you type
 is never what anyone wanted. A value that is not one of the panel's steps (say
@@ -2906,8 +2906,8 @@ everyday vocabulary of software work (`json`, `rebase`, `goroutine`, `worktree`
 your own words one per line to either of:
 
 - `~/.config/cats-todo/dictionary.txt` — yours, everywhere;
-- `<project>/.cats-todo/dictionary.txt` — the project's jargon, committed
-  beside the backlog so a teammate's editor knows it too.
+- `<project>/.cats-todo/dictionary.txt` — the project's jargon, beside the
+  backlog, so a teammate's editor knows it too once the backlog is shared.
 
 `#` starts a comment; case does not matter. Both files are read when the editor
 first opens, and the panel's add rows write to them — creating the file, with a
@@ -3277,21 +3277,32 @@ ramp is interpolated down from `fg` toward `line` instead. The manager sets the
 terminal's background and foreground while it runs and hands both back on the
 way out.
 
-## The project backlog is a committed file
+## The project backlog is yours until you share it
 
-`.cats-todo/` is meant to be checked in — the `todos.json` manifest and the
-attachments beside it. A backlog of "what this project needs next" is worth
-what the repo's other notes are worth, and committing it means a teammate who
-clones the repo gets the prompts too, screenshots and all, and can drop one
-straight into an agent.
+A project backlog lives in `.cats-todo/` at the repo root — the `todos.json`
+manifest and the attachments beside it. It is **kept out of git by default**:
+the moment cats-todo creates that directory (through `init`, the launch offer,
+`add`, an export, or a word added to the project's dictionary) it writes
+`.cats-todo/.gitignore`, which ignores everything there, itself included. A
+fresh backlog never shows up in `git status`, and the repo's own `.gitignore`
+is never touched. Most backlogs are working notes — "try this next", "test the
+thing I am building" — and putting someone's scratch in a shared history is not
+a choice a tool should make for them.
 
-Because it is a file in someone's version control, it is created on request
-rather than as a side effect:
+Sharing is one deliberate step. A backlog of "what this project needs next" can
+be worth what the repo's other notes are worth, and committing it means a
+teammate who clones the repo gets the prompts too, screenshots and all:
 
 ```bash
-cats-todo init          # create .cats-todo/todos.json for this project
-git add .cats-todo      # …then commit it like anything else
+cats-todo init                 # create .cats-todo/ for this project (ignored)
+rm .cats-todo/.gitignore       # …to share it instead
+git add .cats-todo             # …then commit it like anything else
 ```
+
+cats-todo only writes that `.gitignore` when it creates the directory. A
+`.cats-todo/` that already exists — one that arrived with a clone, or one you
+made shared — is never ignored after the fact, and a later save does not put the
+file back. The messages that report a new backlog say which of the two it is.
 
 `init` runs from any subdirectory — it resolves the same project root the
 manager and `add` do. It is also the one command here that can destroy todos, so
@@ -3311,10 +3322,6 @@ Replace it with an empty backlog? This deletes those 12 todos. [y/N]
 A bare enter keeps it. With no terminal to answer at — a script, a pipe — the
 answer is never assumed: init refuses and leaves the backlog alone. `-f`
 replaces without asking, for when you mean it.
-
-(This repo is the exception that proves it: cats-todo's own `.cats-todo/` is
-gitignored, because a backlog whose prompts are "test the thing I am building"
-is scratch, not a record worth keeping.)
 
 ## Installing
 
